@@ -1,0 +1,3745 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Maple Hollow Manor — First-Person Mystery Escape</title>
+<style>
+  :root {
+    --ink: #231b15;
+    --ink-soft: #5c4b3b;
+    --parchment: #faf4e6;
+    --parchment-2: #efe5cf;
+    --brass: #d4942a;
+    --brass-dark: #9e6a14;
+    --crimson: #b83b2e;
+    --sage: #2f7a57;
+    --navy: #24344d;
+    --hud-bg: rgba(26, 20, 16, 0.78);
+    --hud-border: rgba(212, 148, 42, 0.42);
+  }
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+    background: #140f0c; color: var(--ink);
+    font-family: 'Trebuchet MS', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  }
+  .serif { font-family: Georgia, 'Palatino Linotype', 'Book Antiqua', serif; }
+  .mono { font-family: 'Courier New', Consolas, monospace; font-variant-numeric: tabular-nums; }
+
+  #game-wrap { position: relative; width: 100vw; height: 100vh; overflow: hidden; background: #140f0c; }
+  #view-canvas {
+    width: 100%; height: 100%; display: block;
+    image-rendering: pixelated; image-rendering: crisp-edges;
+    cursor: crosshair;
+  }
+
+  /* Peek & Safe Zone Vignettes */
+  #peek-overlay {
+    position: absolute; inset: 0; pointer-events: none; display: none; z-index: 4;
+  }
+  #peek-overlay.wardrobe {
+    display: block;
+    background: repeating-linear-gradient(90deg, rgba(18,12,8,0.92) 0 42px, transparent 42px 68px, rgba(18,12,8,0.92) 68px 110px);
+    box-shadow: inset 0 0 90px rgba(0,0,0,0.85);
+  }
+  #peek-overlay.curtain {
+    display: block;
+    background: linear-gradient(90deg, #4b1822 0%, #6b2230 16%, transparent 26%, transparent 74%, #6b2230 84%, #4b1822 100%);
+    box-shadow: inset 0 0 70px rgba(0,0,0,0.75);
+  }
+  #peek-overlay.bed {
+    display: block;
+    background: linear-gradient(180deg, #1b130e 0%, #2a1d15 38%, transparent 46%, transparent 86%, rgba(18,12,8,0.88) 100%);
+  }
+  #peek-overlay.barrel {
+    display: block;
+    background: radial-gradient(circle at 50% 50%, transparent 28%, rgba(46,28,15,0.94) 52%, rgba(22,13,7,0.98) 100%);
+  }
+
+  #safe-tint {
+    position: absolute; inset: 0; pointer-events: none; display: none; z-index: 3;
+    box-shadow: inset 0 0 80px rgba(47, 122, 87, 0.38);
+  }
+  #safe-tint.active { display: block; }
+
+  #fade-flash {
+    position: absolute; inset: 0; background: #140f0c; opacity: 0; pointer-events: none;
+    transition: opacity 0.25s ease; z-index: 35;
+  }
+
+  /* HUD */
+  #hud {
+    position: absolute; inset: 0; pointer-events: none; z-index: 10; display: none;
+  }
+  #hud-top {
+    position: absolute; top: 14px; left: 16px; right: 16px;
+    display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;
+  }
+  .hud-bar {
+    pointer-events: auto;
+    background: var(--hud-bg); backdrop-filter: blur(6px);
+    border: 1px solid var(--hud-border); border-radius: 10px;
+    color: #f8f2e4; padding: 9px 14px;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.35);
+  }
+  #hud-status { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; font-size: 13px; }
+  .hud-sep { color: rgba(248,242,228,0.35); }
+  .noise-wrap { display: inline-flex; align-items: center; gap: 8px; }
+  .noise-track {
+    width: 88px; height: 9px; background: rgba(255,255,255,0.14);
+    border-radius: 5px; overflow: hidden; border: 1px solid rgba(255,255,255,0.18);
+  }
+  #noise-fill { height: 100%; width: 0%; background: #48b884; transition: width 0.08s linear, background 0.15s; }
+  #noise-label { min-width: 54px; font-weight: 700; font-size: 12px; }
+
+  #hud-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+  .hud-btn {
+    pointer-events: auto; cursor: pointer;
+    background: var(--hud-bg); color: #f8f2e4;
+    border: 1px solid var(--hud-border); border-radius: 8px;
+    padding: 8px 12px; font-size: 13px; font-weight: 600;
+    transition: background 0.15s, transform 0.12s;
+    white-space: nowrap;
+  }
+  .hud-btn:hover { background: rgba(62, 46, 33, 0.92); transform: translateY(-1px); }
+  .hud-btn:active { transform: translateY(0); }
+
+  /* Center Crosshair & Prompt */
+  #crosshair {
+    position: absolute; left: 50%; top: 50%; width: 8px; height: 8px;
+    margin: -4px 0 0 -4px; border-radius: 50%;
+    background: rgba(255, 248, 228, 0.92);
+    border: 1.5px solid rgba(26, 20, 16, 0.85);
+    box-shadow: 0 0 6px rgba(0,0,0,0.45);
+  }
+  #interact-prompt {
+    position: absolute; left: 50%; top: calc(50% + 20px); transform: translateX(-50%);
+    background: var(--hud-bg); color: #fff6df; border: 1px solid var(--hud-border);
+    padding: 7px 14px; border-radius: 8px; font-size: 13px; font-weight: 600;
+    display: none; white-space: nowrap; max-width: 88vw; overflow: hidden; text-overflow: ellipsis;
+  }
+  #status-banner {
+    position: absolute; left: 50%; top: 72px; transform: translateX(-50%);
+    background: rgba(36, 52, 77, 0.92); color: #fff7e6;
+    border: 1px solid rgba(212, 148, 42, 0.6); border-radius: 10px;
+    padding: 9px 18px; font-size: 14px; font-weight: 600;
+    display: none; max-width: 86vw; text-align: center;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+  }
+  #audio-cue {
+    position: absolute; left: 50%; bottom: 108px; transform: translateX(-50%);
+    background: rgba(184, 59, 46, 0.9); color: #fff; border-radius: 8px;
+    padding: 6px 14px; font-size: 13px; font-weight: 700; display: none;
+  }
+  #hide-badge {
+    position: absolute; left: 50%; top: 118px; transform: translateX(-50%);
+    background: rgba(47, 122, 87, 0.92); color: #fff; border-radius: 8px;
+    padding: 7px 16px; font-size: 13px; font-weight: 700; display: none;
+  }
+
+  /* Bottom Inventory Dock */
+  #hud-bottom {
+    position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    pointer-events: auto;
+  }
+  #inv-info {
+    background: var(--hud-bg); color: #f8f2e4; border: 1px solid var(--hud-border);
+    border-radius: 7px; padding: 4px 12px; font-size: 12px;
+    display: flex; align-items: center; gap: 10px;
+  }
+  #inv-bar { display: flex; gap: 8px; }
+  .inv-slot {
+    width: 58px; height: 58px; border-radius: 10px;
+    background: var(--hud-bg); border: 2px solid rgba(255,255,255,0.2);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    cursor: pointer; position: relative; color: #fff; transition: border-color 0.15s, transform 0.12s;
+  }
+  .inv-slot.selected { border-color: var(--brass); background: rgba(54, 40, 26, 0.92); transform: translateY(-2px); }
+  .inv-slot .slot-num {
+    position: absolute; top: 3px; left: 6px; font-size: 10px; color: rgba(255,248,228,0.65); font-weight: 700;
+  }
+  .inv-slot .slot-icon { font-size: 23px; line-height: 1; }
+  .inv-slot .slot-qty {
+    position: absolute; bottom: 2px; right: 5px; font-size: 10px; font-weight: 700; color: #ffd98a;
+  }
+  .mini-act-btn {
+    background: var(--brass); color: #1b130c; border: none; border-radius: 6px;
+    padding: 4px 10px; font-size: 12px; font-weight: 700; cursor: pointer;
+  }
+  .mini-act-btn:hover { background: #e8a738; }
+
+  /* Mobile Touch Controls */
+  #touch-controls {
+    position: absolute; inset: 0; pointer-events: none; z-index: 12; display: none;
+  }
+  #touch-controls.active { display: block; }
+  #joy-zone {
+    position: absolute; left: 18px; bottom: 88px; width: 124px; height: 124px;
+    border-radius: 50%; background: rgba(26,20,16,0.45); border: 2px solid rgba(255,248,228,0.28);
+    pointer-events: auto; touch-action: none;
+  }
+  #joy-knob {
+    position: absolute; left: 50%; top: 50%; width: 48px; height: 48px;
+    margin: -24px 0 0 -24px; border-radius: 50%;
+    background: rgba(212, 148, 42, 0.85); border: 2px solid #fff;
+  }
+  #look-pad {
+    position: absolute; right: 16px; top: 76px; bottom: 155px; width: 42vw;
+    pointer-events: auto; touch-action: none;
+  }
+  #touch-btns {
+    position: absolute; right: 16px; bottom: 84px; display: grid;
+    grid-template-columns: repeat(2, 62px); gap: 8px; pointer-events: auto;
+  }
+  .t-btn {
+    height: 46px; border-radius: 10px; border: 1px solid var(--hud-border);
+    background: var(--hud-bg); color: #fff6df; font-weight: 700; font-size: 12px;
+    cursor: pointer; touch-action: manipulation;
+  }
+  .t-btn.active { background: var(--brass); color: #1a120b; }
+
+  /* Modals & Screens */
+  .overlay-screen {
+    position: absolute; inset: 0; z-index: 30;
+    background: rgba(18, 13, 10, 0.82); backdrop-filter: blur(5px);
+    display: none; align-items: center; justify-content: center; padding: 18px;
+  }
+  .overlay-screen.open { display: flex; }
+  .card {
+    background: var(--parchment); color: var(--ink);
+    border: 2px solid var(--brass-dark); border-radius: 14px;
+    width: min(760px, 95vw); max-height: 90vh; overflow-y: auto;
+    padding: 24px 28px; box-shadow: 0 22px 60px rgba(0,0,0,0.65);
+  }
+  .card-title { margin: 0 0 6px 0; font-size: clamp(22px, 3vw, 30px); color: var(--ink); }
+  .card-sub { margin: 0 0 18px 0; color: var(--ink-soft); font-size: 14px; line-height: 1.5; }
+  .btn-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+  .btn {
+    border: 1.5px solid var(--brass-dark); border-radius: 9px;
+    padding: 10px 18px; font-size: 14px; font-weight: 700; cursor: pointer;
+    background: var(--parchment-2); color: var(--ink); transition: background 0.15s, transform 0.1s;
+    white-space: nowrap;
+  }
+  .btn:hover { background: #e6d8bc; transform: translateY(-1px); }
+  .btn.primary { background: var(--crimson); color: #fff; border-color: #8c271d; }
+  .btn.primary:hover { background: #9f2f23; }
+  .btn.brass { background: var(--brass); color: #1e150c; border-color: var(--brass-dark); }
+  .btn.brass:hover { background: #e3a235; }
+  .btn.sage { background: var(--sage); color: #fff; border-color: #1f5a3e; }
+
+  /* Title Screen */
+  #title-screen {
+    background: radial-gradient(circle at 50% 25%, #2e3e5c 0%, #1a2130 55%, #120e0b 100%);
+  }
+  .title-layout {
+    display: grid; grid-template-columns: 1.05fr 1fr; gap: 24px; align-items: stretch;
+  }
+  @media (max-width: 720px) { .title-layout { grid-template-columns: 1fr; } }
+  .manor-art-box {
+    background: #1c283d; border-radius: 10px; border: 2px solid var(--brass-dark);
+    overflow: hidden; display: flex; align-items: center; justify-content: center; min-height: 230px;
+  }
+  .controls-grid {
+    display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px 14px;
+    font-size: 13px; color: var(--ink-soft); margin-top: 10px;
+  }
+  .key-cap {
+    display: inline-block; font-family: 'Courier New', monospace; font-weight: 700;
+    background: var(--parchment-2); border: 1px solid #bba887; border-radius: 5px;
+    padding: 1px 6px; color: var(--ink); font-size: 12px;
+  }
+
+  /* Puzzle UI Elements */
+  .puzzle-stage {
+    background: var(--parchment-2); border: 1px solid #cbb998; border-radius: 10px;
+    padding: 16px; margin-top: 12px;
+  }
+  .clue-box {
+    background: #fffdf7; border: 1px dashed #b59e78; border-radius: 8px;
+    padding: 12px 14px; font-size: 14px; line-height: 1.55; margin-bottom: 12px;
+  }
+  .puzzle-msg { margin-top: 10px; font-weight: 700; font-size: 14px; min-height: 20px; }
+  .puzzle-msg.ok { color: var(--sage); }
+  .puzzle-msg.err { color: var(--crimson); }
+
+  /* Journal Tabs */
+  .tab-row { display: flex; gap: 6px; border-bottom: 1px solid #d4c3a3; padding-bottom: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+  .tab-btn {
+    padding: 7px 14px; border-radius: 8px; border: 1px solid transparent;
+    background: transparent; color: var(--ink-soft); font-weight: 700; cursor: pointer; font-size: 13px;
+  }
+  .tab-btn.active { background: var(--parchment-2); color: var(--ink); border-color: #c5b18c; }
+
+  /* Flashback Comic Modal */
+  .comic-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin: 12px 0; }
+  .comic-panel {
+    background: #fffdf8; border: 2px solid #231b15; border-radius: 8px; overflow: hidden;
+    display: flex; flex-direction: column;
+  }
+  .comic-panel canvas { width: 100%; height: auto; display: block; border-bottom: 2px solid #231b15; }
+  .comic-caption { padding: 10px; font-size: 13px; line-height: 1.45; min-height: 60px; }
+
+  /* Specific Puzzle Grids */
+  .piano-keys { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
+  .piano-key {
+    width: 62px; height: 135px; background: #fff; border: 2px solid #231b15; border-radius: 0 0 8px 8px;
+    display: flex; flex-direction: column; justify-content: flex-end; align-items: center;
+    padding-bottom: 10px; font-weight: 700; cursor: pointer; box-shadow: 0 4px 0 #b8a991;
+  }
+  .piano-key:active { transform: translateY(3px); box-shadow: 0 1px 0 #b8a991; }
+  .mirror-grid, .latin-grid {
+    display: grid; gap: 6px; margin: 0 auto; width: fit-content;
+  }
+  .mirror-cell {
+    width: 58px; height: 58px; border-radius: 8px; border: 1.5px solid #8a7352;
+    background: #2b231d; color: #ffe08a; font-size: 22px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center; cursor: pointer; position: relative;
+  }
+  .sliding-grid { display: grid; grid-template-columns: repeat(3, 82px); gap: 6px; margin: 0 auto; width: fit-content; }
+  .slide-tile {
+    width: 82px; height: 82px; border-radius: 8px; border: 2px solid #7d5b28;
+    background: #f4d692; font-size: 22px; font-weight: 800; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+  .slide-tile.empty { background: #cfc2a9; border-style: dashed; cursor: default; }
+  .bar-chip {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 52px; height: 34px; border-radius: 6px; background: linear-gradient(180deg, #ffd86b, #c98a19);
+    border: 1.5px solid #7a520b; font-weight: 800; cursor: pointer; margin: 4px; color: #2b1d04;
+  }
+  .bar-chip.used { opacity: 0.45; }
+  .latin-cell {
+    width: 60px; height: 60px; border-radius: 8px; border: 1.5px solid #7c6d56;
+    background: #fffdf8; font-size: 24px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .latin-cell.fixed { background: #d9ceb7; cursor: default; font-weight: 700; }
+</style>
+</head>
+<body>
+<div id="game-wrap">
+  <canvas id="view-canvas" width="480" height="270"></canvas>
+  <div id="safe-tint"></div>
+  <div id="peek-overlay"></div>
+  <div id="fade-flash"></div>
+
+  <!-- Active Play HUD -->
+  <div id="hud">
+    <div id="hud-top">
+      <div class="hud-bar" id="hud-status">
+        <strong id="hud-day" class="mono">Day 1 / 5</strong>
+        <span class="hud-sep">·</span>
+        <span id="hud-floor">Basement Workshop</span>
+        <span class="hud-sep">·</span>
+        <span class="noise-wrap">
+          <span>Noise</span>
+          <span class="noise-track"><span id="noise-fill"></span></span>
+          <span id="noise-label" class="mono">Quiet</span>
+        </span>
+      </div>
+      <div id="hud-actions">
+        <button class="hud-btn" id="btn-hint" title="Ask Mochi for a hint (H)">Hint (H)</button>
+        <button class="hud-btn" id="btn-journal" title="Open Sketchbook & Clues (J)">Journal (J)</button>
+        <button class="hud-btn" id="btn-mute" title="Toggle Audio (M)">Sound On</button>
+        <button class="hud-btn" id="btn-pause" title="Pause Game (Esc)">Pause</button>
+      </div>
+    </div>
+
+    <div id="crosshair"></div>
+    <div id="interact-prompt"></div>
+    <div id="status-banner"></div>
+    <div id="hide-badge">Hiding — Stay still & quiet (Press E to exit)</div>
+    <div id="audio-cue"></div>
+
+    <div id="hud-bottom">
+      <div id="inv-info">
+        <span id="inv-selected-name">Empty Hand</span>
+        <button class="mini-act-btn" id="btn-combine" style="display:none;">Combine</button>
+        <button class="mini-act-btn" id="btn-drop" style="display:none;">Drop (Q)</button>
+      </div>
+      <div id="inv-bar"></div>
+    </div>
+  </div>
+
+  <!-- Mobile Touch Controls -->
+  <div id="touch-controls">
+    <div id="joy-zone"><div id="joy-knob"></div></div>
+    <div id="look-pad"></div>
+    <div id="touch-btns">
+      <button class="t-btn" id="t-interact">Use (E)</button>
+      <button class="t-btn" id="t-crouch">Crouch (C)</button>
+      <button class="t-btn" id="t-slow">Sneak</button>
+      <button class="t-btn" id="t-drop">Drop (Q)</button>
+    </div>
+  </div>
+
+  <!-- Title Screen -->
+  <div id="title-screen" class="overlay-screen open">
+    <div class="card">
+      <div class="title-layout">
+        <div>
+          <h1 class="card-title serif">Maple Hollow Manor</h1>
+          <p class="card-sub">
+            Locals whisper that Maple Hollow Manor is haunted, but you stumbled upon the truth: it is the secret hideout of thieves Bob and Nandy. Outsmart them, solve 16 logic locks across 5 zones, and escape within 5 days!
+          </p>
+          <div style="font-size:13px; color:var(--ink);"><strong>Controls</strong></div>
+          <div class="controls-grid">
+            <div><span class="key-cap">W A S D</span> Move</div>
+            <div><span class="key-cap">Mouse</span> Look (Click / Drag)</div>
+            <div><span class="key-cap">E</span> Interact / Hide</div>
+            <div><span class="key-cap">Q</span> Drop / Toss Coin</div>
+            <div><span class="key-cap">C</span> Crouch</div>
+            <div><span class="key-cap">Shift</span> Walk Slowly</div>
+            <div><span class="key-cap">1 - 5</span> Select Item</div>
+            <div><span class="key-cap">H</span> Mochi Hint · <span class="key-cap">J</span> Journal</div>
+          </div>
+          <div class="btn-row">
+            <button class="btn primary" id="btn-continue" style="display:none;">Continue Saved Game</button>
+            <button class="btn brass" id="btn-new-game">Start New Mystery</button>
+            <button class="btn" id="btn-download-html">Save Offline HTML</button>
+            <button class="btn" id="btn-download-zip">Download Code (.zip)</button>
+          </div>
+        </div>
+        <div class="manor-art-box">
+          <canvas id="title-art" width="320" height="250"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pause Screen -->
+  <div id="pause-screen" class="overlay-screen">
+    <div class="card" style="max-width:460px;">
+      <h2 class="card-title serif">Game Paused</h2>
+      <p class="card-sub" id="pause-summary">Day 1 of 5 · Basement Workshop</p>
+      <div class="btn-row" style="flex-direction:column;">
+        <button class="btn primary" id="btn-resume">Resume Exploring</button>
+        <button class="btn" id="btn-toggle-touch">Toggle Touch Controls</button>
+        <button class="btn" id="btn-open-journal-pause">Open Explorer's Journal</button>
+        <button class="btn" id="btn-download-pause">Save Offline HTML File</button>
+        <button class="btn" id="btn-download-zip-pause">Download Code (.zip)</button>
+        <button class="btn" id="btn-restart-pause">Reset Save & Start Over</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Caught / Next Day Screen -->
+  <div id="caught-screen" class="overlay-screen">
+    <div class="card" style="max-width:520px; text-align:center;">
+      <h2 class="card-title serif" id="caught-title">Busted by Bob!</h2>
+      <p class="card-sub" id="caught-desc"></p>
+      <p style="font-size:13px; color:var(--sage); font-weight:700;" id="caught-note">All puzzles you solved and doors you unlocked remain open!</p>
+      <div class="btn-row" style="justify-content:center;">
+        <button class="btn primary" id="btn-next-day">Wake Up — Next Day</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Puzzle Modal -->
+  <div id="puzzle-screen" class="overlay-screen">
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px;">
+        <div>
+          <h2 class="card-title serif" id="puzzle-title">Puzzle</h2>
+          <p class="card-sub" id="puzzle-desc" style="margin-bottom:8px;"></p>
+        </div>
+        <button class="btn" id="btn-puzzle-close">Close</button>
+      </div>
+      <div id="puzzle-body"></div>
+      <div class="puzzle-msg" id="puzzle-msg"></div>
+    </div>
+  </div>
+
+  <!-- Journal / Map / Clues / Flashbacks Modal -->
+  <div id="journal-screen" class="overlay-screen">
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:12px;">
+        <h2 class="card-title serif">Explorer's Journal</h2>
+        <button class="btn" id="btn-journal-close">Close</button>
+      </div>
+      <div class="tab-row">
+        <button class="tab-btn active" data-tab="map">Floor Map</button>
+        <button class="tab-btn" data-tab="clues">Collected Clues</button>
+        <button class="tab-btn" data-tab="routes">Escape Routes</button>
+        <button class="tab-btn" data-tab="flashbacks">Flashback Album</button>
+      </div>
+      <div id="journal-body"></div>
+    </div>
+  </div>
+
+  <!-- Flashback Slideshow Modal -->
+  <div id="flashback-screen" class="overlay-screen">
+    <div class="card" style="max-width:780px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:12px;">
+        <h2 class="card-title serif" id="fb-title">Flashback</h2>
+        <button class="btn" id="btn-fb-close">Continue</button>
+      </div>
+      <div class="comic-grid" id="fb-panels"></div>
+      <div class="clue-box" id="fb-narration" style="min-height:54px;"></div>
+      <div class="btn-row" style="justify-content:space-between;">
+        <span id="fb-counter" class="mono" style="font-size:13px; color:var(--ink-soft);"></span>
+        <div style="display:flex; gap:8px;">
+          <button class="btn" id="btn-fb-next">Next Panel</button>
+          <button class="btn primary" id="btn-fb-done">Close Flashback</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+(() => {
+'use strict';
+
+// ============================================================================
+// 1. ITEM CATALOG, CLUES & SAVE SYSTEM
+// ============================================================================
+const ITEMS = {
+  cell_key:       { id: 'cell_key',       name: 'Rusty Cell Key',      icon: '🗝️', desc: 'Opens the Basement Guest Cell door.' },
+  coin:           { id: 'coin',           name: 'Shiny Coin',          icon: '🪙', desc: 'Toss with [Q] to create a loud clink and lure Bob or Nandy.' },
+  rope:           { id: 'rope',           name: 'Sturdy Rope',         icon: '🪢', desc: 'Combine with an Iron Hook to craft a Grappling Hook.' },
+  hook:           { id: 'hook',           name: 'Iron Hook',           icon: '🪝', desc: 'Combine with a Sturdy Rope to craft a Grappling Hook.' },
+  grappling_hook: { id: 'grappling_hook', name: 'Grappling Hook',      icon: '⚓', desc: 'Used at the Attic Window for Escape Route C.' },
+  fuel:           { id: 'fuel',           name: 'Fuel Can',            icon: '⛽', desc: 'Fuel for the Garage Getaway Car (Escape Route B).' },
+  car_key:        { id: 'car_key',        name: 'Car Key',             icon: '🔑', desc: 'Ignition key for the Garage Getaway Car.' },
+  car_battery:    { id: 'car_battery',    name: 'Car Battery',         icon: '🔋', desc: 'Charged battery for the Garage Getaway Car.' },
+  key_bow:        { id: 'key_bow',        name: 'Bronze Key Bow',      icon: '🥉', desc: 'Part 1 of the 3-Part Front Door Master Key.' },
+  key_shaft:      { id: 'key_shaft',      name: 'Silver Key Shaft',    icon: '🥈', desc: 'Part 2 of the 3-Part Front Door Master Key.' },
+  key_bit:        { id: 'key_bit',        name: 'Gold Key Bit',        icon: '🥇', desc: 'Part 3 of the 3-Part Front Door Master Key.' },
+  master_key:     { id: 'master_key',     name: 'Manor Master Key',    icon: '🗝️', desc: 'Unlocks the Front Exit Door (Escape Route A)!' },
+  attic_key:      { id: 'attic_key',      name: 'Attic Hatch Key',     icon: '🔐', desc: 'Unlocks the Attic Ladder Hatch on the First Floor.' },
+  trophy_key:     { id: 'trophy_key',     name: 'Trophy Cabinet Key',  icon: '🏆', desc: 'Opens the Loot Trophy Cabinet in the Attic.' },
+  ladder:         { id: 'ladder',         name: 'Folding Ladder',      icon: '🪜', desc: 'Needed at the Attic Window to climb out safely.' },
+  crank:          { id: 'crank',          name: 'Window Latch Crank',  icon: '⚙️', desc: 'Unlocks the rusted Attic Window frame.' },
+  sheet_music:    { id: 'sheet_music',    name: 'Sheet Music',         icon: '🎼', desc: 'Reveals the exact melody for the Music Room Grand Piano.' },
+  star_gem:       { id: 'star_gem',       name: 'Star of Maple Hollow',icon: '💎', desc: 'The stolen museum jewel! Proof of Bob & Nandy\'s heist.' }
+};
+
+const CLUE_TEXTS = {
+  welcome: {
+    title: 'Your Pocket Sketchbook',
+    text: 'I came to Maple Hollow Manor to sketch its Victorian woodwork, and caught Bob and Nandy counting stolen museum crates! They locked me in the basement cell. Escape via the Front Door (3-part key), the Garage Car, or the Attic Window!'
+  },
+  cipher_hint: {
+    title: 'Bulletin Board Photo (3 Juggling Pins)',
+    text: 'A torn circus photo shows Bob & Nandy juggling EXACTLY 3 PINS (circled in red!). Bob scribbled underneath: "Safe code is STAR shifted FORWARD by our juggling pins (+3). To unlock, shift each letter BACK by 3!"'
+  },
+  routine_note: {
+    title: 'Bob\'s Daily Routine Note',
+    text: '"6:00 AM: Wake up & stretch. Spend 1 hour polishing my lucky boots. Spend 45 minutes eating blueberry pancakes. Right after breakfast, wind the Entrance Hall Grandfather Clock!" (Deduction: 6:00 + 1h + 45m = 7:45)'
+  },
+  sheet_music: {
+    title: 'Recovered Piano Sheet Music',
+    text: 'Notes for the Grand Piano (keys C, D, E, F, G, A): 1) Start on C. 2) Jump two steps right to E. 3) Rise to G. 4) Step one left to F. 5) Skip down to D. 6) Return home to C.'
+  },
+  car_wiring: {
+    title: 'Bob\'s Mechanic Scribble',
+    text: 'For the Getaway Car ignition terminals (1, 2, 3): "Blue always goes on Terminal 1. Red NEVER goes on Terminal 2!"'
+  },
+  napkins: {
+    title: 'Dining Room Napkin Notes',
+    text: 'Seat 4 is the Chef (closest to the kitchen). Mochi refuses Seat 1 or Seat 4. Bob sits immediately to the left of Nandy (Seat(Bob)+1 = Seat(Nandy)).'
+  },
+  logic_gate: {
+    title: 'Nandy\'s Closet Circuit Plaque',
+    text: 'Switches A, B, C, D must satisfy: (1) B AND C are ON. (2) A XOR B is ON. (3) C XOR D is ON.'
+  }
+};
+
+const SAVE_KEY = 'maple_hollow_manor_save_v1';
+
+// ============================================================================
+// 2. WEB AUDIO API PROCEDURAL SOUND ENGINE
+// ============================================================================
+const Sound = (() => {
+  let ctx = null;
+  let muted = false;
+  let musicTimer = null;
+  let noteStep = 0;
+
+  function ensure() {
+    if (muted) return null;
+    if (!ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) ctx = new AC();
+    }
+    if (ctx && ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
+    return ctx;
+  }
+
+  function tone(freq, dur, type = 'sine', vol = 0.12, slideTo = null, delay = 0) {
+    const c = ensure();
+    if (!c) return;
+    const t = c.currentTime + delay;
+    const osc = c.createOscillator();
+    const gain = c.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), t + dur);
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(vol, t + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(gain);
+    gain.connect(c.destination);
+    osc.start(t);
+    osc.stop(t + dur + 0.02);
+  }
+
+  function noiseBurst(dur, vol = 0.08, lpFreq = 800) {
+    const c = ensure();
+    if (!c) return;
+    const len = Math.floor(c.sampleRate * dur);
+    const buf = c.createBuffer(1, len, c.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.45));
+    const src = c.createBufferSource();
+    src.buffer = buf;
+    const filter = c.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = lpFreq;
+    const gain = c.createGain();
+    gain.gain.value = vol;
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(c.destination);
+    src.start();
+  }
+
+  function footstep(loudness = 0.5) {
+    noiseBurst(0.07, 0.04 + loudness * 0.06, 480 + loudness * 300);
+    tone(95 + Math.random() * 25, 0.06, 'triangle', 0.03 + loudness * 0.04, 55);
+  }
+
+  function heavyStep(volScale = 1) {
+    if (volScale < 0.05) return;
+    noiseBurst(0.11, 0.09 * volScale, 320);
+    tone(72, 0.12, 'triangle', 0.08 * volScale, 42);
+  }
+
+  function bobWhistle(volScale = 1) {
+    if (volScale < 0.08) return;
+    const v = 0.06 * volScale;
+    tone(660, 0.14, 'sine', v, 740, 0);
+    tone(784, 0.16, 'sine', v, 700, 0.16);
+    tone(880, 0.22, 'sine', v, 659, 0.34);
+  }
+
+  function doorCreak() {
+    tone(190, 0.34, 'sawtooth', 0.05, 130);
+    tone(285, 0.28, 'triangle', 0.04, 210, 0.05);
+  }
+
+  function lockedRattle() {
+    tone(150, 0.06, 'square', 0.06, 120, 0);
+    tone(140, 0.06, 'square', 0.06, 110, 0.08);
+  }
+
+  function pickup() {
+    tone(523, 0.11, 'triangle', 0.12, null, 0);
+    tone(659, 0.14, 'triangle', 0.12, null, 0.07);
+    tone(784, 0.18, 'sine', 0.11, null, 0.14);
+  }
+
+  function coinClink() {
+    tone(1568, 0.12, 'sine', 0.12, 1760, 0);
+    tone(2093, 0.18, 'sine', 0.09, null, 0.05);
+  }
+
+  function meow() {
+    tone(540, 0.16, 'triangle', 0.1, 790, 0);
+    tone(780, 0.24, 'triangle', 0.09, 490, 0.14);
+  }
+
+  function hintChime() {
+    meow();
+    tone(587, 0.15, 'sine', 0.09, null, 0.22);
+    tone(880, 0.24, 'sine', 0.1, null, 0.32);
+  }
+
+  function alertSting() {
+    tone(330, 0.12, 'sawtooth', 0.09, null, 0);
+    tone(440, 0.14, 'sawtooth', 0.1, null, 0.1);
+    tone(587, 0.24, 'triangle', 0.12, null, 0.2);
+  }
+
+  function puzzleSolved() {
+    [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.2, 'triangle', 0.12, null, i * 0.09));
+  }
+
+  function pianoNote(noteName) {
+    const freqs = { C: 261.63, D: 293.66, E: 329.63, F: 349.23, G: 392.00, A: 440.00 };
+    tone(freqs[noteName] || 330, 0.32, 'triangle', 0.14);
+  }
+
+  function startMusic() {
+    if (musicTimer) return;
+    // Cozy mystery pizzicato arpeggio
+    const melody = [261.6, 329.6, 392.0, 493.9, 440.0, 392.0, 329.6, 293.7,
+                    261.6, 311.1, 392.0, 466.2, 392.0, 349.2, 329.6, 293.7];
+    musicTimer = setInterval(() => {
+      if (muted || document.hidden || !window.__GAME_ACTIVE__) return;
+      const f = melody[noteStep % melody.length];
+      tone(f, 0.24, 'sine', 0.026);
+      if (noteStep % 4 === 0) tone(f * 0.5, 0.35, 'triangle', 0.022);
+      noteStep++;
+    }, 460);
+  }
+
+  function setMuted(m) {
+    muted = m;
+    const btn = document.getElementById('btn-mute');
+    if (btn) btn.textContent = muted ? 'Muted' : 'Sound On';
+  }
+  function isMuted() { return muted; }
+
+  return {
+    ensure, footstep, heavyStep, bobWhistle, doorCreak, lockedRattle,
+    pickup, coinClink, meow, hintChime, alertSting, puzzleSolved, pianoNote,
+    startMusic, setMuted, isMuted
+  };
+})();
+
+// ============================================================================
+// 3. PROCEDURAL 64x64 TEXTURES & CARTOON SPRITES
+// ============================================================================
+const TEX_SIZE = 64;
+const IS_LITTLE_ENDIAN = new Uint8Array(new Uint32Array([0x01020304]).buffer)[0] === 4;
+
+function packRGBA(r, g, b, a = 255) {
+  r = r < 0 ? 0 : r > 255 ? 255 : r | 0;
+  g = g < 0 ? 0 : g > 255 ? 255 : g | 0;
+  b = b < 0 ? 0 : b > 255 ? 255 : b | 0;
+  a = a < 0 ? 0 : a > 255 ? 255 : a | 0;
+  return IS_LITTLE_ENDIAN
+    ? ((a << 24) | (b << 16) | (g << 8) | r) >>> 0
+    : ((r << 24) | (g << 16) | (b << 8) | a) >>> 0;
+}
+
+function makeCanvasTex(drawFn) {
+  const c = document.createElement('canvas');
+  c.width = TEX_SIZE; c.height = TEX_SIZE;
+  const g = c.getContext('2d');
+  drawFn(g, TEX_SIZE);
+  const img = g.getImageData(0, 0, TEX_SIZE, TEX_SIZE).data;
+  const out = new Uint32Array(TEX_SIZE * TEX_SIZE);
+  for (let i = 0; i < out.length; i++) {
+    out[i] = packRGBA(img[i * 4], img[i * 4 + 1], img[i * 4 + 2], img[i * 4 + 3]);
+  }
+  return out;
+}
+
+const WALL_TEX = {};
+const FLOOR_TEX = {};
+const CEIL_TEX = {};
+const SPRITE_TEX = {};
+
+function buildAllTextures() {
+  // 1: Basement Warm Brick
+  WALL_TEX[1] = makeCanvasTex((g, s) => {
+    g.fillStyle = '#7e4836'; g.fillRect(0, 0, s, s);
+    for (let y = 0; y < s; y += 8) {
+      const off = (y / 8) % 2 ? 8 : 0;
+      g.fillStyle = '#5c382c'; g.fillRect(0, y, s, 1);
+      for (let x = 0; x < s; x += 16) {
+        g.fillStyle = ((x + y) % 32 === 0) ? '#8f523e' : '#764130';
+        g.fillRect((x + off) % s, y + 1, 15, 7);
+        g.fillStyle = '#523025'; g.fillRect((x + off + 15) % s, y, 1, 8);
+      }
+    }
+  });
+
+  // 2: Ground Floor Oak Wainscoting & Sage Wallpaper
+  WALL_TEX[2] = makeCanvasTex((g, s) => {
+    g.fillStyle = '#dce4cf'; g.fillRect(0, 0, s, s);
+    for (let x = 0; x < s; x += 8) {
+      g.fillStyle = x % 16 === 0 ? '#cdd8be' : '#e4ebd9';
+      g.fillRect(x, 0, 4, 40);
+    }
+    g.fillStyle = '#7c4e2a'; g.fillRect(0, 40, s, 4);
+    g.fillStyle = '#9a6337'; g.fillRect(0, 44, s, 20);
+    for (let x = 2; x < s; x += 16) {
+      g.strokeStyle = '#69401f'; g.strokeRect(x, 46, 12, 15);
+    }
+  });
+
+  // 3: Library Bookshelves
+  WALL_TEX[3] = makeCanvasTex((g, s) => {
+    g.fillStyle = '#5a361d'; g.fillRect(0, 0, s, s);
+    const cols = ['#b83b2e', '#2f7a57', '#d4942a', '#355c8a', '#7c4d8b', '#c46b29'];
+    for (let row = 0; row < 4; row++) {
+      const y = row * 16;
+      g.fillStyle = '#382010'; g.fillRect(2, y + 2, s - 4, 12);
+      for (let x = 4; x < s - 6; x += 5) {
+        g.fillStyle = cols[(x * 3 + row * 7) % cols.length];
+        const h = 9 + ((x + row) % 3);
+        g.fillRect(x, y + 14 - h, 4, h);
+      }
+      g.fillStyle = '#7a4b2a'; g.fillRect(0, y + 14, s, 2);
+    }
+  });
+
+  // 4: Kitchen Teal & Cream Tiles
+  WALL_TEX[4] = makeCanvasTex((g, s) => {
+    g.fillStyle = '#f5efe1'; g.fillRect(0, 0, s, s);
+    for (let y = 0; y < s; y += 16) {
+      for (let x = 0; x < s; x += 16) {
+        g.fillStyle = ((x / 16 + y / 16) % 2 === 0) ? '#59a69d' : '#f5efe1';
+        g.fillRect(x + 1, y + 1, 14, 14);
+      }
+    }
+    g.fillStyle = '#8b5a34'; g.fillRect(0, 30, s, 4);
+  });
+
+  // 5: First Floor Pastel Lavender & Brass Trim
+  WALL_TEX[5] = makeCanvasTex((g, s) => {
+    g.fillStyle = '#dcd5ea'; g.fillRect(0, 0, s, s);
+    for (let x = 0; x < s; x += 8) {
+      g.fillStyle = x % 16 === 0 ? '#cbc0e0' : '#e6e0f2';
+      g.fillRect(x, 0, 4, 46);
+    }
+    g.fillStyle = '#d4942a'; g.fillRect(0, 44, s, 3);
+    g.fillStyle = '#4e4269'; g.fillRect(0, 47, s, 17);
+  });
+
+  // 6: Attic Honey Pine Planks
+  WALL_TEX[6] = makeCanvasTex((g, s) => {
+    g.fillStyle = '#c49257'; g.fillRect(0, 0, s, s);
+    for (let y = 0; y < s; y += 10) {
+      g.fillStyle = y % 20 === 0 ? '#b78348' : '#cf9c5e';
+      g.fillRect(0, y, s, 9);
+      g.fillStyle = '#805729'; g.fillRect(0, y + 9, s, 1);
+    }
+    g.fillStyle = '#6b4720'; g.fillRect(0, 0, 5, s); g.fillRect(59, 0, 5, s);
+  });
+
+  // 7: Garden Leafy Hedge
+  WALL_TEX[7] = makeCanvasTex((g, s) => {
+    g.fillStyle = '#255c39'; g.fillRect(0, 0, s, s);
+    const greens = ['#2f7348', '#3c8c58', '#1e4a2d', '#4ea66a'];
+    for (let i = 0; i < 110; i++) {
+      g.fillStyle = greens[i % greens.length];
+      g.beginPath();
+      g.arc((i * 19) % s, (i * 29) % s, 4 + (i % 4), 0, Math.PI * 2);
+      g.fill();
+    }
+  });
+
+  // 8: Garage Slate & Pegboard
+  WALL_TEX[8] = makeCanvasTex((g, s) => {
+    g.fillStyle = '#53606e'; g.fillRect(0, 0, s, s);
+    for (let y = 0; y < s; y += 8) {
+      g.fillStyle = y % 16 === 0 ? '#46525e' : '#5d6c7c';
+      g.fillRect(0, y, s, 6);
+    }
+    g.fillStyle = '#c48f48'; g.fillRect(10, 12, 44, 24);
+    g.fillStyle = '#2b333b';
+    for (let y = 16; y < 34; y += 5) for (let x = 14; x < 52; x += 6) g.fillRect(x, y, 2, 2);
+  });
+
+  // 9: Wooden Door
+  WALL_TEX[9] = makeCanvasTex((g, s) => {
+    g.fillStyle = '#7b4924'; g.fillRect(0, 0, s, s);
+    g.strokeStyle = '#472710'; g.lineWidth = 3; g.strokeRect(2, 2, s - 4, s - 4);
+    g.fillStyle = '#92592e'; g.fillRect(9, 8, 20, 22); g.fillRect(35, 8, 20, 22);
+    g.fillRect(9, 36, 20, 22); g.fillRect(35, 36, 20, 22);
+    g.fillStyle = '#ffd15c'; g.beginPath(); g.arc(52, 34, 4, 0, Math.PI * 2); g.fill();
+  });
+
+  // 10: Padlocked Door
+  WALL_TEX[10] = makeCanvasTex((g, s) => {
+    g.fillStyle = '#5e3c29'; g.fillRect(0, 0, s, s);
+    g.fillStyle = '#3b424a'; g.fillRect(0, 14, s, 6); g.fillRect(0, 46, s, 6);
+    g.fillStyle = '#d4942a'; g.fillRect(24, 26, 16, 14);
+    g.strokeStyle = '#ffd15c'; g.lineWidth = 3;
+    g.beginPath(); g.arc(32, 26, 6, Math.PI, 0); g.stroke();
+    g.fillStyle = '#231b15'; g.fillRect(31, 31, 2, 6);
+  });
+
+  // 11: Grand Front Exit Door (3 Keyholes!)
+  WALL_TEX[11] = makeCanvasTex((g, s) => {
+    g.fillStyle = '#5c221b'; g.fillRect(0, 0, s, s);
+    g.strokeStyle = '#d4942a'; g.lineWidth = 3; g.strokeRect(3, 3, s - 6, s - 6);
+    g.fillStyle = '#3d1510'; g.fillRect(31, 3, 2, s - 6);
+    const cols = ['#cd7f32', '#d7dee6', '#ffd24c'];
+    cols.forEach((c, i) => {
+      g.fillStyle = c;
+      g.beginPath(); g.arc(16 + i * 16, 34, 4.5, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#1a120b'; g.fillRect(15 + i * 16, 33, 2, 4);
+    });
+  });
+
+  // 12: Dumbwaiter Safe Hatch
+  WALL_TEX[12] = makeCanvasTex((g, s) => {
+    g.fillStyle = '#9a6337'; g.fillRect(0, 0, s, s);
+    g.fillStyle = '#2f7a57'; g.fillRect(10, 10, 44, 44);
+    g.strokeStyle = '#ffd15c'; g.lineWidth = 3; g.strokeRect(10, 10, 44, 44);
+    g.fillStyle = '#1b140f'; g.fillRect(16, 18, 32, 26);
+    g.fillStyle = '#ffd15c'; g.fillRect(28, 48, 8, 4);
+  });
+
+  // 13: Framed Painting Wall
+  WALL_TEX[13] = makeCanvasTex((g, s) => {
+    g.fillStyle = '#dce4cf'; g.fillRect(0, 0, s, s);
+    g.fillStyle = '#7c4e2a'; g.fillRect(0, 44, s, 20);
+    g.fillStyle = '#d4942a'; g.fillRect(12, 8, 40, 30);
+    g.fillStyle = '#5c8cb8'; g.fillRect(16, 12, 32, 22);
+    g.fillStyle = '#ffd86b'; g.beginPath(); g.arc(24, 19, 4, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#3a7d5c'; g.fillRect(16, 26, 32, 8);
+  });
+
+  // 14: Shed Wood Wall
+  WALL_TEX[14] = makeCanvasTex((g, s) => {
+    g.fillStyle = '#8b6340'; g.fillRect(0, 0, s, s);
+    for (let x = 0; x < s; x += 12) {
+      g.fillStyle = x % 24 === 0 ? '#7c5534' : '#966d48';
+      g.fillRect(x, 0, 11, s);
+      g.fillStyle = '#573a21'; g.fillRect(x + 11, 0, 1, s);
+    }
+  });
+
+  // 15: Cat Room Cozy Wall
+  WALL_TEX[15] = makeCanvasTex((g, s) => {
+    g.fillStyle = '#f6dfbc'; g.fillRect(0, 0, s, s);
+    g.fillStyle = '#2f7a57'; g.fillRect(0, 46, s, 18);
+    g.fillStyle = '#d4942a';
+    [[20, 22], [44, 22]].forEach(([px, py]) => {
+      g.beginPath(); g.arc(px, py, 4, 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.arc(px - 5, py - 5, 2, 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.arc(px, py - 7, 2, 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.arc(px + 5, py - 5, 2, 0, Math.PI * 2); g.fill();
+    });
+  });
+
+  // 16: Attic Escape Window
+  WALL_TEX[16] = makeCanvasTex((g, s) => {
+    g.fillStyle = '#c49257'; g.fillRect(0, 0, s, s);
+    g.fillStyle = '#1b2c4c'; g.fillRect(12, 10, 40, 40);
+    g.fillStyle = '#ffe999'; g.beginPath(); g.arc(40, 20, 5, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#f0dec0'; g.lineWidth = 3;
+    g.strokeRect(12, 10, 40, 40);
+    g.beginPath(); g.moveTo(32, 10); g.lineTo(32, 50); g.moveTo(12, 30); g.lineTo(52, 30); g.stroke();
+  });
+
+  // Floor & Ceiling Textures
+  FLOOR_TEX.stone = makeCanvasTex((g, s) => {
+    g.fillStyle = '#605b57'; g.fillRect(0, 0, s, s);
+    for (let y = 0; y < s; y += 16) for (let x = 0; x < s; x += 16) {
+      g.fillStyle = ((x + y) % 32 === 0) ? '#6e6863' : '#57524e';
+      g.fillRect(x + 1, y + 1, 14, 14);
+    }
+  });
+  FLOOR_TEX.oak = makeCanvasTex((g, s) => {
+    g.fillStyle = '#a46f3d'; g.fillRect(0, 0, s, s);
+    for (let y = 0; y < s; y += 8) {
+      g.fillStyle = y % 16 === 0 ? '#996534' : '#b27a46';
+      g.fillRect(0, y, s, 7);
+      g.fillStyle = '#6e4520'; g.fillRect(0, y + 7, s, 1);
+    }
+  });
+  FLOOR_TEX.carpet = makeCanvasTex((g, s) => {
+    g.fillStyle = '#8d2d2a'; g.fillRect(0, 0, s, s);
+    g.strokeStyle = '#d4942a'; g.lineWidth = 2; g.strokeRect(5, 5, s - 10, s - 10);
+    g.fillStyle = '#a83c38'; g.fillRect(16, 16, 32, 32);
+  });
+  FLOOR_TEX.grass = makeCanvasTex((g, s) => {
+    g.fillStyle = '#367542'; g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 90; i++) {
+      g.fillStyle = i % 2 ? '#428a4f' : '#2c6337';
+      g.fillRect((i * 17) % s, (i * 23) % s, 2, 4);
+    }
+  });
+  FLOOR_TEX.concrete = makeCanvasTex((g, s) => {
+    g.fillStyle = '#757b82'; g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 60; i++) {
+      g.fillStyle = i % 2 ? '#686e75' : '#828890';
+      g.fillRect((i * 13) % s, (i * 31) % s, 3, 2);
+    }
+  });
+
+  CEIL_TEX.wood = makeCanvasTex((g, s) => {
+    g.fillStyle = '#4f3522'; g.fillRect(0, 0, s, s);
+    g.fillStyle = '#3a2516'; g.fillRect(0, 0, s, 8); g.fillRect(0, 32, s, 8);
+  });
+  CEIL_TEX.plaster = makeCanvasTex((g, s) => {
+    g.fillStyle = '#ede5d4'; g.fillRect(0, 0, s, s);
+    g.strokeStyle = '#d9ceb7'; g.strokeRect(2, 2, s - 4, s - 4);
+  });
+  CEIL_TEX.sky = makeCanvasTex((g, s) => {
+    g.fillStyle = '#18243c'; g.fillRect(0, 0, s, s);
+    g.fillStyle = '#fff3b8';
+    [[10, 12], [28, 40], [50, 18], [16, 52], [44, 48]].forEach(([x, y]) => g.fillRect(x, y, 2, 2));
+  });
+
+  // Cartoon Sprites (64x64 with transparency)
+  // Bob (2 walk frames)
+  for (let f = 0; f < 2; f++) {
+    SPRITE_TEX['bob_' + f] = makeCanvasTex((g, s) => {
+      const legOff = f === 0 ? 0 : 4;
+      // Legs
+      g.fillStyle = '#253147';
+      g.fillRect(22, 46, 8, 15 - legOff);
+      g.fillRect(34, 46, 8, 11 + legOff);
+      // Big striped torso
+      g.fillStyle = '#f2efe9'; g.beginPath(); g.ellipse(32, 36, 15, 14, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#2b4c7e';
+      g.fillRect(18, 28, 28, 4); g.fillRect(17, 36, 30, 4); g.fillRect(19, 44, 26, 4);
+      // Head
+      g.fillStyle = '#f4c59f'; g.beginPath(); g.arc(32, 17, 10, 0, Math.PI * 2); g.fill();
+      // Flat thief cap
+      g.fillStyle = '#242b33'; g.fillRect(21, 6, 22, 7); g.fillRect(26, 11, 18, 3);
+      // Mustache & Eyes
+      g.fillStyle = '#1b1613';
+      g.fillRect(27, 15, 3, 3); g.fillRect(34, 15, 3, 3);
+      g.fillStyle = '#593319'; g.fillRect(25, 20, 14, 4);
+      // Crowbar/Flashlight
+      g.fillStyle = '#d4942a'; g.fillRect(46, 26, 5, 16);
+      g.fillStyle = '#fff299'; g.fillRect(46, 22, 5, 4);
+    });
+  }
+
+  // Nandy (2 walk frames)
+  for (let f = 0; f < 2; f++) {
+    SPRITE_TEX['nandy_' + f] = makeCanvasTex((g, s) => {
+      const legOff = f === 0 ? 0 : 4;
+      g.fillStyle = '#261a2e';
+      g.fillRect(24, 47, 6, 14 - legOff);
+      g.fillRect(34, 47, 6, 10 + legOff);
+      // Sleek purple trench coat
+      g.fillStyle = '#6c3461';
+      g.beginPath(); g.moveTo(22, 23); g.lineTo(42, 23); g.lineTo(46, 50); g.lineTo(18, 50); g.closePath(); g.fill();
+      g.fillStyle = '#d4942a'; g.fillRect(22, 34, 20, 3);
+      // Head & Beret
+      g.fillStyle = '#f7cfb0'; g.beginPath(); g.arc(32, 16, 9, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#b83b2e'; g.beginPath(); g.ellipse(31, 8, 12, 5, -0.2, 0, Math.PI * 2); g.fill();
+      // Cat-eye glasses
+      g.strokeStyle = '#1e1714'; g.lineWidth = 2;
+      g.strokeRect(25, 14, 5, 4); g.strokeRect(34, 14, 5, 4);
+      g.fillStyle = '#b83b2e'; g.fillRect(29, 21, 6, 2);
+    });
+  }
+
+  // Mochi the Cat
+  for (let f = 0; f < 2; f++) {
+    SPRITE_TEX['mochi_' + f] = makeCanvasTex((g, s) => {
+      // Tail
+      g.strokeStyle = '#e58e3c'; g.lineWidth = 5; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(42, 48); g.quadraticCurveTo(54, f ? 34 : 42, 50, f ? 28 : 34); g.stroke();
+      // Body
+      g.fillStyle = '#f2a154'; g.beginPath(); g.ellipse(32, 47, 13, 10, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#fff9ef'; g.beginPath(); g.ellipse(32, 50, 7, 6, 0, 0, Math.PI * 2); g.fill();
+      // Head & Ears
+      g.fillStyle = '#f2a154'; g.beginPath(); g.arc(30, 33, 9, 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.moveTo(22, 27); g.lineTo(24, 18); g.lineTo(29, 25); g.fill();
+      g.beginPath(); g.moveTo(31, 25); g.lineTo(36, 18); g.lineTo(38, 27); g.fill();
+      // Bright green eyes & collar
+      g.fillStyle = '#2f7a57'; g.fillRect(25, 31, 3, 3); g.fillRect(32, 31, 3, 3);
+      g.fillStyle = '#b83b2e'; g.fillRect(23, 40, 14, 3);
+      g.fillStyle = '#ffd15c'; g.beginPath(); g.arc(30, 43, 2.5, 0, Math.PI * 2); g.fill();
+    });
+  }
+
+  // Hiding Spots
+  SPRITE_TEX.wardrobe = makeCanvasTex((g) => {
+    g.fillStyle = '#6c3f1d'; g.fillRect(12, 4, 40, 58);
+    g.strokeStyle = '#3b210d'; g.lineWidth = 2; g.strokeRect(12, 4, 40, 58);
+    g.beginPath(); g.moveTo(32, 6); g.lineTo(32, 60); g.stroke();
+    g.fillStyle = '#ffd15c'; g.fillRect(27, 32, 3, 5); g.fillRect(34, 32, 3, 5);
+  });
+  SPRITE_TEX.barrel = makeCanvasTex((g) => {
+    g.fillStyle = '#9b6434'; g.beginPath(); g.ellipse(32, 40, 18, 22, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#474f57'; g.fillRect(15, 28, 34, 4); g.fillRect(15, 48, 34, 4);
+    g.strokeStyle = '#5c3718'; g.lineWidth = 2; g.strokeRect(24, 19, 16, 42);
+  });
+  SPRITE_TEX.bed = makeCanvasTex((g) => {
+    g.fillStyle = '#6a3e1d'; g.fillRect(6, 26, 52, 34);
+    g.fillStyle = '#b83b2e'; g.fillRect(8, 30, 48, 18);
+    g.fillStyle = '#fff9ef'; g.fillRect(10, 26, 16, 8);
+    g.fillStyle = '#1b140f'; g.fillRect(10, 48, 44, 10);
+  });
+  SPRITE_TEX.curtain = makeCanvasTex((g) => {
+    g.fillStyle = '#7c2432'; g.fillRect(10, 4, 44, 58);
+    for (let x = 14; x < 54; x += 8) {
+      g.fillStyle = '#591621'; g.fillRect(x, 4, 3, 58);
+    }
+    g.fillStyle = '#d4942a'; g.fillRect(6, 2, 52, 5);
+  });
+
+  // Puzzle Stations & Props
+  SPRITE_TEX.desk = makeCanvasTex((g) => {
+    g.fillStyle = '#7e4d25'; g.fillRect(8, 32, 48, 8);
+    g.fillRect(12, 40, 6, 22); g.fillRect(46, 40, 6, 22);
+    g.fillStyle = '#fff8e6'; g.fillRect(16, 24, 18, 8);
+    g.fillStyle = '#d4942a'; g.fillRect(38, 22, 12, 10);
+  });
+  SPRITE_TEX.piano = makeCanvasTex((g) => {
+    g.fillStyle = '#231b15'; g.fillRect(6, 18, 52, 32);
+    g.fillStyle = '#fff'; g.fillRect(10, 38, 44, 8);
+    g.fillStyle = '#140f0c';
+    for (let x = 14; x < 52; x += 6) g.fillRect(x, 38, 3, 5);
+    g.fillRect(10, 50, 6, 12); g.fillRect(48, 50, 6, 12);
+  });
+  SPRITE_TEX.clock = makeCanvasTex((g) => {
+    g.fillStyle = '#5e3518'; g.fillRect(18, 4, 28, 58);
+    g.fillStyle = '#fff7e0'; g.beginPath(); g.arc(32, 20, 10, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#231b15'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(32, 20); g.lineTo(32, 13); g.moveTo(32, 20); g.lineTo(38, 20); g.stroke();
+    g.fillStyle = '#d4942a'; g.beginPath(); g.arc(32, 46, 4, 0, Math.PI * 2); g.fill();
+  });
+  SPRITE_TEX.boiler = makeCanvasTex((g) => {
+    g.fillStyle = '#9e472b'; g.fillRect(14, 14, 36, 44);
+    g.fillStyle = '#d4942a'; g.beginPath(); g.arc(32, 30, 8, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#3c454e'; g.fillRect(20, 4, 8, 12); g.fillRect(36, 4, 8, 12);
+  });
+  SPRITE_TEX.fountain = makeCanvasTex((g) => {
+    g.fillStyle = '#9aa0a6'; g.fillRect(8, 40, 48, 18);
+    g.fillRect(24, 22, 16, 20);
+    g.fillStyle = '#6ec6e6'; g.fillRect(12, 38, 40, 5);
+    g.fillStyle = '#d4942a'; g.fillRect(26, 14, 12, 8);
+  });
+  SPRITE_TEX.car = makeCanvasTex((g) => {
+    g.fillStyle = '#c43e2f'; g.fillRect(6, 28, 52, 22);
+    g.fillRect(14, 14, 34, 16);
+    g.fillStyle = '#8ad3eb'; g.fillRect(18, 17, 26, 10);
+    g.fillStyle = '#231b15';
+    g.beginPath(); g.arc(18, 52, 8, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.arc(46, 52, 8, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#ffd86b'; g.fillRect(8, 34, 6, 5); g.fillRect(50, 34, 6, 5);
+  });
+  SPRITE_TEX.radio = makeCanvasTex((g) => {
+    g.fillStyle = '#6e4523'; g.fillRect(16, 30, 32, 24);
+    g.fillStyle = '#ffd98a'; g.fillRect(20, 35, 14, 12);
+    g.fillStyle = '#d4942a'; g.beginPath(); g.arc(41, 41, 4, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#adb5bd'; g.lineWidth = 2; g.beginPath(); g.moveTo(42, 30); g.lineTo(48, 14); g.stroke();
+  });
+  SPRITE_TEX.note = makeCanvasTex((g) => {
+    g.fillStyle = '#fff9e6'; g.fillRect(18, 22, 28, 28);
+    g.strokeStyle = '#b83b2e'; g.lineWidth = 2; g.strokeRect(18, 22, 28, 28);
+    g.fillStyle = '#5c4b3b'; g.fillRect(22, 28, 20, 3); g.fillRect(22, 34, 16, 3); g.fillRect(22, 40, 18, 3);
+  });
+  SPRITE_TEX.item_glow = makeCanvasTex((g) => {
+    g.fillStyle = 'rgba(255, 214, 102, 0.32)';
+    g.beginPath(); g.arc(32, 36, 18, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#ffd15c'; g.beginPath(); g.arc(32, 36, 9, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#fffbe8'; g.beginPath(); g.arc(29, 33, 3, 0, Math.PI * 2); g.fill();
+  });
+  SPRITE_TEX.stairs = makeCanvasTex((g) => {
+    g.fillStyle = '#6b4220'; g.fillRect(12, 10, 40, 52);
+    for (let i = 0; i < 6; i++) {
+      g.fillStyle = i % 2 ? '#8f592c' : '#a86b37';
+      g.fillRect(14, 14 + i * 8, 36, 6);
+    }
+    g.fillStyle = '#ffd15c'; g.beginPath(); g.arc(32, 10, 5, 0, Math.PI * 2); g.fill();
+  });
+}
+
+function drawTitleArtwork() {
+  const c = document.getElementById('title-art');
+  if (!c) return;
+  const g = c.getContext('2d');
+  // Twilight sky
+  const grad = g.createLinearGradient(0, 0, 0, 250);
+  grad.addColorStop(0, '#18243d'); grad.addColorStop(1, '#314468');
+  g.fillStyle = grad; g.fillRect(0, 0, 320, 250);
+  // Moon & stars
+  g.fillStyle = '#fff2b2'; g.beginPath(); g.arc(262, 48, 22, 0, Math.PI * 2); g.fill();
+  [[36, 32], [84, 24], [140, 44], [202, 26], [295, 84]].forEach(([x, y]) => {
+    g.fillRect(x, y, 2, 2);
+  });
+  // Grounds
+  g.fillStyle = '#254f34'; g.fillRect(0, 195, 320, 55);
+  // Manor silhouette & warm glowing windows
+  g.fillStyle = '#473026'; g.fillRect(62, 92, 196, 108);
+  g.fillStyle = '#5c3c2e';
+  g.beginPath(); g.moveTo(48, 92); g.lineTo(160, 36); g.lineTo(272, 92); g.closePath(); g.fill();
+  g.fillStyle = '#3a251c'; g.fillRect(198, 42, 24, 38);
+  // Warm windows
+  g.fillStyle = '#ffd56b';
+  [[82, 112], [116, 112], [186, 112], [220, 112], [82, 152], [220, 152]].forEach(([x, y]) => {
+    g.fillRect(x, y, 22, 26);
+    g.fillStyle = '#473026'; g.fillRect(x + 10, y, 2, 26); g.fillRect(x, y + 12, 22, 2);
+    g.fillStyle = '#ffd56b';
+  });
+  // Attic circular window
+  g.beginPath(); g.arc(160, 72, 11, 0, Math.PI * 2); g.fill();
+  // Front door
+  g.fillStyle = '#752b22'; g.fillRect(142, 150, 36, 50);
+  g.fillStyle = '#d4942a'; g.fillRect(140, 148, 40, 4);
+  // Mochi silhouette on porch
+  g.fillStyle = '#f2a154'; g.beginPath(); g.arc(204, 194, 7, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.arc(202, 185, 5, 0, Math.PI * 2); g.fill();
+}
+
+// ============================================================================
+// 4. WORLD MAPS, FLOORS & INITIAL ENTITIES
+// ============================================================================
+const MAP_W = 22, MAP_H = 18;
+
+const FLOOR_TEMPLATES = [
+  {
+    id: 0,
+    name: 'Basement Workshop',
+    floorTex: 'stone',
+    ceilTex: 'wood',
+    fogColor: [34, 24, 18],
+    safeRects: [{ x1: 15, y1: 1, x2: 19, y2: 3, label: 'Dumbwaiter Safe Zone' }],
+    rows: [
+      '1111111111111111111111',
+      '1....1.........1.....1',
+      '1....1..............11',
+      '1....D.........1.....1',
+      '1....1.........1111111',
+      '111111.........1.....1',
+      '111111.........1.....1',
+      '1.....1........D.....1',
+      '1.....1........1.....1',
+      '1.....D........1.....1',
+      '1.....1........1.....1',
+      '1.....11111D1111111111',
+      '1.....11.............1',
+      '1.....11.............1',
+      '1.....11.............1',
+      '1.....11.............1',
+      '1.....11.............1',
+      '1111111111111111111111'
+    ],
+    doors: [
+      { x: 5, y: 3, key: 'cell_key', label: 'Guest Cell Door', locked: true },
+      { x: 15, y: 7, key: null, label: 'Forgery Workshop Door', locked: false },
+      { x: 7, y: 9, key: null, label: 'Boiler Room Door', locked: false },
+      { x: 11, y: 11, key: null, label: 'Wine Cellar Door', locked: false }
+    ]
+  },
+  {
+    id: 1,
+    name: 'Ground Floor',
+    floorTex: 'oak',
+    ceilTex: 'plaster',
+    fogColor: [58, 44, 32],
+    safeRects: [
+      { x1: 1, y1: 6, x2: 2, y2: 7, label: 'Dumbwaiter Safe Zone' },
+      { x1: 15, y1: 11, x2: 20, y2: 16, label: "Mochi's Cat Room (Safe Zone)" }
+    ],
+    rows: [
+      '2222222222B22222222222',
+      '4....2.........2..3..3',
+      '4....2.........3.....3',
+      '4....2.........3.....3',
+      '4....D.........3.....3',
+      '4....2.........D.....3',
+      '4....2.........3.....3',
+      '4....2.........3.....3',
+      '222222222..22223333333',
+      '2....2.........2222222',
+      '2....2.........O.....O',
+      '2....2.........O.....O',
+      '2....2.........O.....O',
+      '2....D...............O',
+      '2....2.........O.....O',
+      '2....2.........O.....O',
+      '2....2.........O.....O',
+      '222222222292222OOOOOOO'
+    ],
+    doors: [
+      { x: 6, y: 4, key: null, label: 'Kitchen Door', locked: false },
+      { x: 15, y: 5, key: null, label: 'Library Door', locked: false },
+      { x: 6, y: 13, key: null, label: 'Dining Room Door', locked: false }
+    ]
+  },
+  {
+    id: 2,
+    name: 'First Floor',
+    floorTex: 'carpet',
+    ceilTex: 'plaster',
+    fogColor: [44, 36, 56],
+    safeRects: [{ x1: 10, y1: 14, x2: 11, y2: 16, label: 'Dumbwaiter Safe Zone' }],
+    rows: [
+      '5555555555555555555555',
+      '5....5.........5.....5',
+      '5....5.........5.....5',
+      '5....5.........D.....5',
+      '5....D.........5.....5',
+      '5....5.........5.....5',
+      '5....5.........5555555',
+      '5....5.........5.....5',
+      '555555.........5.....5',
+      '5....5.........D.....5',
+      '5....5.........5.....5',
+      '5....5.........5555555',
+      '5....5.........5.....5',
+      '5....D.........5.....5',
+      '5....5.........D.....5',
+      '5....5.........5.....5',
+      '5....5.........5.....5',
+      '5555555555555555555555'
+    ],
+    doors: [
+      { x: 6, y: 4, key: null, label: 'Master Bedroom Door', locked: false },
+      { x: 6, y: 13, key: null, label: 'Guest Bedroom Door', locked: false },
+      { x: 15, y: 3, key: null, label: 'Music Room Door', locked: false },
+      { x: 15, y: 9, key: null, label: "Nandy's Closet Door", locked: false },
+      { x: 15, y: 14, key: null, label: 'Study Door', locked: false }
+    ]
+  },
+  {
+    id: 3,
+    name: 'Attic Loot Room',
+    floorTex: 'oak',
+    ceilTex: 'wood',
+    fogColor: [30, 32, 48],
+    safeRects: [],
+    rows: [
+      '6666666666666666666666',
+      '6....................6',
+      '6............666666666',
+      '6............6.......6',
+      '6....6.......6.......6',
+      '6....6.......D.......6',
+      '6............6.......6',
+      '6............6.......6',
+      '6............666666666',
+      '6....................6',
+      '6......66............6',
+      '6....................6',
+      '6....................W',
+      '6....................6',
+      '6....................6',
+      '6....................6',
+      '6....................6',
+      '6666666666666666666666'
+    ],
+    doors: [
+      { x: 13, y: 5, key: 'trophy_key', label: 'Trophy Alcove Door', locked: true }
+    ]
+  },
+  {
+    id: 4,
+    name: 'Garden & Garage',
+    floorTex: 'grass',
+    ceilTex: 'sky',
+    fogColor: [22, 34, 52],
+    safeRects: [],
+    rows: [
+      '7777777977777788888888',
+      '7.............8......8',
+      '7EEEE.........8......8',
+      '7...E.........8......8',
+      '7...D.........8......8',
+      '7...E.........8......8',
+      '7EEEE.........8......8',
+      '7.............8......8',
+      '7.............D......8',
+      '7.............8......8',
+      '7.............8......8',
+      '7.............8......8',
+      '7.............8......8',
+      '7.............8......8',
+      '7.............8......8',
+      '7.............8......8',
+      '7.............8......8',
+      '7777777777777788888888'
+    ],
+    doors: [
+      { x: 4, y: 4, key: null, label: 'Tool Shed Door', locked: false },
+      { x: 14, y: 8, key: 'garage_power', label: 'Electric Garage Door', locked: true }
+    ]
+  }
+];
+
+function parseGrid(rows) {
+  const g = [];
+  for (let y = 0; y < MAP_H; y++) {
+    const row = [];
+    for (let x = 0; x < MAP_W; x++) {
+      const ch = rows[y][x];
+      if (ch === '.') row.push(0);
+      else if (ch === 'D') row.push(90);
+      else if (ch === 'B') row.push(11); // Front exit door
+      else if (ch === 'O') row.push(15); // Cat room wall
+      else if (ch === 'W') row.push(16); // Attic window
+      else if (ch === 'E') row.push(14); // Shed wall
+      else row.push(parseInt(ch, 10) || 1);
+    }
+    g.push(row);
+  }
+  return g;
+}
+
+// ============================================================================
+// 5. RAYCASTER ENGINE (480x270 Uint32Array)
+// ============================================================================
+const REN_W = 480, REN_H = 270;
+const viewCanvas = document.getElementById('view-canvas');
+const viewCtx = viewCanvas.getContext('2d');
+const frameImg = viewCtx.createImageData(REN_W, REN_H);
+const frameBuf = new Uint32Array(frameImg.data.buffer);
+const zBuffer = new Float32Array(REN_W);
+
+function shadeColor(col, dist, fogRGB) {
+  const shade = Math.max(0.24, Math.min(1.0, 1.15 - dist * 0.085));
+  const fog = Math.min(0.65, dist * 0.045);
+  let r, g, b;
+  if (IS_LITTLE_ENDIAN) {
+    r = col & 0xff; g = (col >> 8) & 0xff; b = (col >> 16) & 0xff;
+  } else {
+    r = (col >> 24) & 0xff; g = (col >> 16) & 0xff; b = (col >> 8) & 0xff;
+  }
+  r = r * shade * (1 - fog) + fogRGB[0] * fog;
+  g = g * shade * (1 - fog) + fogRGB[1] * fog;
+  b = b * shade * (1 - fog) + fogRGB[2] * fog;
+  return packRGBA(r, g, b, 255);
+}
+
+function renderScene(state, timeNow) {
+  const floorDef = FLOOR_TEMPLATES[state.player.floor];
+  const grid = state.grids[state.player.floor];
+  const doors = state.doors[state.player.floor];
+  const fogRGB = floorDef.fogColor;
+
+  const px = state.player.x;
+  const py = state.player.y;
+  const ang = state.player.angle;
+  const dirX = Math.cos(ang), dirY = Math.sin(ang);
+  const fov = 0.66;
+  const planeX = -dirY * fov, planeY = dirX * fov;
+
+  const crouchShift = state.player.crouch ? 24 : 0;
+  const bob = state.player.moving && !state.player.hiding ? Math.sin(timeNow * 0.011) * 4 : 0;
+  const horizon = Math.floor(REN_H / 2 + crouchShift * 0.4 + bob);
+
+  // Floor & Ceiling casting (fast scanline)
+  const fTex = (state.player.floor === 4 && px > 14) ? FLOOR_TEX.concrete : FLOOR_TEX[floorDef.floorTex];
+  const cTex = (state.player.floor === 4 && px > 14) ? CEIL_TEX.wood : CEIL_TEX[floorDef.ceilTex];
+
+  const rayDirX0 = dirX - planeX, rayDirY0 = dirY - planeY;
+  const rayDirX1 = dirX + planeX, rayDirY1 = dirY + planeY;
+  const stepDX = (rayDirX1 - rayDirX0) / REN_W;
+  const stepDY = (rayDirY1 - rayDirY0) / REN_W;
+  const posZ = 0.5 * REN_H - crouchShift;
+
+  for (let y = 0; y < REN_H; y++) {
+    const isFloor = y >= horizon;
+    const p = isFloor ? (y - horizon) : (horizon - y);
+    const rowDist = p === 0 ? 50 : posZ / p;
+    const rowFog = Math.min(0.68, rowDist * 0.045);
+    const rowShade = Math.max(0.24, Math.min(1.0, 1.12 - rowDist * 0.08));
+
+    let fx = px + rowDist * rayDirX0;
+    let fy = py + rowDist * rayDirY0;
+    const fStepX = rowDist * stepDX;
+    const fStepY = rowDist * stepDY;
+    const tex = isFloor ? fTex : cTex;
+    const isSky = !isFloor && floorDef.ceilTex === 'sky' && !(state.player.floor === 4 && px > 14);
+    const rowOff = y * REN_W;
+
+    for (let x = 0; x < REN_W; x++) {
+      const tx = ((fx * TEX_SIZE) & 63);
+      const ty = ((fy * TEX_SIZE) & 63);
+      let col = tex[ty * TEX_SIZE + tx];
+      if (isSky) {
+        frameBuf[rowOff + x] = col;
+      } else {
+        let r, g, b;
+        if (IS_LITTLE_ENDIAN) { r = col & 0xff; g = (col >> 8) & 0xff; b = (col >> 16) & 0xff; }
+        else { r = (col >> 24) & 0xff; g = (col >> 16) & 0xff; b = (col >> 8) & 0xff; }
+        r = r * rowShade * (1 - rowFog) + fogRGB[0] * rowFog;
+        g = g * rowShade * (1 - rowFog) + fogRGB[1] * rowFog;
+        b = b * rowShade * (1 - rowFog) + fogRGB[2] * rowFog;
+        frameBuf[rowOff + x] = packRGBA(r, g, b, 255);
+      }
+      fx += fStepX; fy += fStepY;
+    }
+  }
+
+  // Wall Raycasting (DDA with sliding doors)
+  for (let x = 0; x < REN_W; x++) {
+    const camX = (2 * x) / REN_W - 1;
+    const rdx = dirX + planeX * camX;
+    const rdy = dirY + planeY * camX;
+
+    let mapX = Math.floor(px), mapY = Math.floor(py);
+    const ddx = rdx === 0 ? 1e30 : Math.abs(1 / rdx);
+    const ddy = rdy === 0 ? 1e30 : Math.abs(1 / rdy);
+    let stepX, stepY, sdx, sdy;
+    if (rdx < 0) { stepX = -1; sdx = (px - mapX) * ddx; }
+    else { stepX = 1; sdx = (mapX + 1 - px) * ddx; }
+    if (rdy < 0) { stepY = -1; sdy = (py - mapY) * ddy; }
+    else { stepY = 1; sdy = (mapY + 1 - py) * ddy; }
+
+    let hit = 0, side = 0, texId = 1, perpDist = 20, wallX = 0;
+    for (let iter = 0; iter < 48; iter++) {
+      if (sdx < sdy) { sdx += ddx; mapX += stepX; side = 0; }
+      else { sdy += ddy; mapY += stepY; side = 1; }
+      if (mapX < 0 || mapX >= MAP_W || mapY < 0 || mapY >= MAP_H) { hit = 1; break; }
+      const cell = grid[mapY][mapX];
+      if (cell === 90) {
+        const dObj = doors.find(d => d.x === mapX && d.y === mapY);
+        const openAmt = dObj ? dObj.openAmt : 0;
+        const distTmp = side === 0 ? (sdx - ddx) : (sdy - ddy);
+        let wx = side === 0 ? (py + distTmp * rdy) : (px + distTmp * rdx);
+        wx -= Math.floor(wx);
+        if (wx >= openAmt) {
+          hit = 1;
+          texId = (dObj && dObj.locked) ? 10 : 9;
+          perpDist = distTmp;
+          wallX = wx - openAmt;
+          break;
+        }
+      } else if (cell > 0) {
+        hit = 1;
+        texId = cell;
+        perpDist = side === 0 ? (sdx - ddx) : (sdy - ddy);
+        wallX = side === 0 ? (py + perpDist * rdy) : (px + perpDist * rdx);
+        wallX -= Math.floor(wallX);
+        break;
+      }
+    }
+
+    if (perpDist < 0.08) perpDist = 0.08;
+    zBuffer[x] = perpDist;
+
+    const lineH = Math.floor(REN_H / perpDist);
+    let drawStart = Math.floor(-lineH / 2 + horizon + crouchShift * (1 / Math.max(0.7, perpDist)));
+    let drawEnd = Math.floor(lineH / 2 + horizon + crouchShift * (1 / Math.max(0.7, perpDist)));
+    if (drawStart < 0) drawStart = 0;
+    if (drawEnd >= REN_H) drawEnd = REN_H - 1;
+
+    const tex = WALL_TEX[texId] || WALL_TEX[1];
+    let texX = Math.floor(wallX * TEX_SIZE);
+    if (texX < 0) texX = 0; if (texX >= TEX_SIZE) texX = TEX_SIZE - 1;
+
+    const step = TEX_SIZE / lineH;
+    const origStart = -lineH / 2 + horizon + crouchShift * (1 / Math.max(0.7, perpDist));
+    let texPos = (drawStart - origStart) * step;
+    const sideDim = side === 1 ? 0.84 : 1.0;
+
+    for (let y = drawStart; y <= drawEnd; y++) {
+      const texY = Math.floor(texPos) & 63;
+      texPos += step;
+      let col = tex[texY * TEX_SIZE + texX];
+      if (sideDim < 1) {
+        let r, g, b;
+        if (IS_LITTLE_ENDIAN) { r = col & 0xff; g = (col >> 8) & 0xff; b = (col >> 16) & 0xff; }
+        else { r = (col >> 24) & 0xff; g = (col >> 16) & 0xff; b = (col >> 8) & 0xff; }
+        col = packRGBA(r * sideDim, g * sideDim, b * sideDim, 255);
+      }
+      frameBuf[y * REN_W + x] = shadeColor(col, perpDist, fogRGB);
+    }
+  }
+
+  // Collect Sprites on current floor
+  const sprites = [];
+  state.entities.forEach(ent => {
+    if (ent.floor !== state.player.floor || ent.collected) return;
+    sprites.push({ x: ent.x, y: ent.y, tex: ent.sprite, bob: ent.bob ? Math.sin(timeNow * 0.005 + ent.x) * 6 : 0, scale: ent.scale || 1 });
+  });
+  state.droppedItems.forEach(di => {
+    if (di.floor !== state.player.floor) return;
+    sprites.push({ x: di.x, y: di.y, tex: 'item_glow', bob: Math.sin(timeNow * 0.006 + di.x) * 4, scale: 0.55 });
+  });
+  // NPCs & Mochi
+  state.npcs.forEach(npc => {
+    if (npc.floor !== state.player.floor) return;
+    const frame = Math.floor(timeNow / 240) % 2;
+    sprites.push({ x: npc.x, y: npc.y, tex: npc.id + '_' + frame, bob: 0, scale: npc.id === 'mochi' ? 0.62 : 1.05 });
+  });
+
+  // Sort back-to-front
+  sprites.forEach(sp => {
+    sp.dist2 = (sp.x - px) * (sp.x - px) + (sp.y - py) * (sp.y - py);
+  });
+  sprites.sort((a, b) => b.dist2 - a.dist2);
+
+  const invDet = 1.0 / (planeX * dirY - dirX * planeY);
+  for (let i = 0; i < sprites.length; i++) {
+    const sp = sprites[i];
+    const sx = sp.x - px, sy = sp.y - py;
+    const tx = invDet * (dirY * sx - dirX * sy);
+    const ty = invDet * (-planeY * sx + planeX * sy);
+    if (ty <= 0.2) continue;
+
+    const screenX = Math.floor((REN_W / 2) * (1 + tx / ty));
+    const spH = Math.abs(Math.floor((REN_H / ty) * sp.scale));
+    const spW = spH;
+    const vOff = Math.floor((sp.bob + (1 - sp.scale) * 110 + crouchShift) / ty);
+
+    let drawStartY = Math.floor(-spH / 2 + horizon + vOff);
+    let drawEndY = Math.floor(spH / 2 + horizon + vOff);
+    let drawStartX = Math.floor(-spW / 2 + screenX);
+    let drawEndX = Math.floor(spW / 2 + screenX);
+
+    const tex = SPRITE_TEX[sp.tex];
+    if (!tex) continue;
+
+    for (let stripe = Math.max(0, drawStartX); stripe < Math.min(REN_W, drawEndX); stripe++) {
+      if (ty >= zBuffer[stripe]) continue;
+      const texX = Math.floor(((stripe - (-spW / 2 + screenX)) * TEX_SIZE) / spW);
+      if (texX < 0 || texX >= TEX_SIZE) continue;
+      for (let y = Math.max(0, drawStartY); y < Math.min(REN_H, drawEndY); y++) {
+        const d = y - (-spH / 2 + horizon + vOff);
+        const texY = Math.floor((d * TEX_SIZE) / spH);
+        if (texY < 0 || texY >= TEX_SIZE) continue;
+        const col = tex[texY * TEX_SIZE + texX];
+        const alpha = IS_LITTLE_ENDIAN ? ((col >>> 24) & 0xff) : (col & 0xff);
+        if (alpha > 128) {
+          frameBuf[y * REN_W + stripe] = shadeColor(col, ty, fogRGB);
+        }
+      }
+    }
+  }
+
+  viewCtx.putImageData(frameImg, 0, 0);
+}
+
+// ============================================================================
+// 6. BFS PATHFINDING, NPC AI (BOB, NANDY, MOCHI) & HINT SYSTEM
+// ============================================================================
+function isTileWalkable(state, floor, tx, ty, forNpc = false) {
+  if (tx < 0 || tx >= MAP_W || ty < 0 || ty >= MAP_H) return false;
+  const cell = state.grids[floor][ty][tx];
+  if (cell === 90) {
+    const d = state.doors[floor].find(dr => dr.x === tx && dr.y === ty);
+    if (!d) return false;
+    if (forNpc) return !d.locked; // Criminals can push open unlocked doors
+    return d.openAmt > 0.65;
+  }
+  if (cell !== 0) return false;
+  if (forNpc) {
+    const safes = FLOOR_TEMPLATES[floor].safeRects;
+    for (const s of safes) {
+      if (tx >= s.x1 && tx <= s.x2 && ty >= s.y1 && ty <= s.y2) return false;
+    }
+  }
+  return true;
+}
+
+function findNextStepBFS(state, floor, sx, sy, tx, ty, forNpc = true) {
+  const startX = Math.floor(sx), startY = Math.floor(sy);
+  const goalX = Math.floor(tx), goalY = Math.floor(ty);
+  if (startX === goalX && startY === goalY) return { x: tx, y: ty };
+
+  const visited = new Uint8Array(MAP_W * MAP_H);
+  const parent = new Int16Array(MAP_W * MAP_H).fill(-1);
+  const q = [startY * MAP_W + startX];
+  visited[startY * MAP_W + startX] = 1;
+
+  let found = -1;
+  const dirs = [[1,0],[-1,0],[0,1],[0,-1]];
+  let head = 0;
+  while (head < q.length) {
+    const cur = q[head++];
+    const cx = cur % MAP_W, cy = Math.floor(cur / MAP_W);
+    if (cx === goalX && cy === goalY) { found = cur; break; }
+    for (const [dx, dy] of dirs) {
+      const nx = cx + dx, ny = cy + dy;
+      if (nx < 0 || nx >= MAP_W || ny < 0 || ny >= MAP_H) continue;
+      const idx = ny * MAP_W + nx;
+      if (visited[idx]) continue;
+      if (!isTileWalkable(state, floor, nx, ny, forNpc)) continue;
+      visited[idx] = 1;
+      parent[idx] = cur;
+      q.push(idx);
+    }
+  }
+  if (found === -1) return null;
+  let step = found;
+  while (parent[step] !== -1 && parent[step] !== startY * MAP_W + startX) {
+    step = parent[step];
+  }
+  return { x: (step % MAP_W) + 0.5, y: Math.floor(step / MAP_W) + 0.5 };
+}
+
+function hasLineOfSight(state, floor, x1, y1, x2, y2) {
+  const dx = x2 - x1, dy = y2 - y1;
+  const dist = Math.hypot(dx, dy);
+  if (dist > 8.5) return false;
+  const steps = Math.ceil(dist * 6);
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps;
+    const cx = Math.floor(x1 + dx * t), cy = Math.floor(y1 + dy * t);
+    const cell = state.grids[floor][cy]?.[cx];
+    if (cell === 90) {
+      const d = state.doors[floor].find(dr => dr.x === cx && dr.y === cy);
+      if (!d || d.openAmt < 0.65) return false;
+    } else if (cell !== 0) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function inSafeZone(state) {
+  const p = state.player;
+  const tx = Math.floor(p.x), ty = Math.floor(p.y);
+  for (const s of FLOOR_TEMPLATES[p.floor].safeRects) {
+    if (tx >= s.x1 && tx <= s.x2 && ty >= s.y1 && ty <= s.y2) return s.label;
+  }
+  return null;
+}
+
+function alertNearestCriminal(state, floor, x, y, reason) {
+  let best = null, bestD = 999;
+  state.npcs.forEach(n => {
+    if (n.id === 'mochi') return;
+    if (n.floor !== floor) return;
+    const d = Math.hypot(n.x - x, n.y - y);
+    if (d < bestD) { bestD = d; best = n; }
+  });
+  if (best && bestD < 14) {
+    best.mode = 'investigate';
+    best.targetX = x;
+    best.targetY = y;
+    best.waitTimer = 3.2;
+    showAudioCue(`${best.name} heard ${reason}!`);
+  }
+}
+
+function updateNPCs(state, dt, timeNow) {
+  const p = state.player;
+  const safe = inSafeZone(state);
+  let cueText = '';
+
+  for (const npc of state.npcs) {
+    if (npc.id === 'mochi') {
+      // Mochi stays in her Cat Room or follows player gently on Safe/Ground/First floors
+      const goalX = p.floor === 1 ? Math.max(15.5, Math.min(19.5, p.x)) : 17.5;
+      const goalY = p.floor === 1 ? Math.max(12.0, Math.min(15.5, p.y)) : 13.5;
+      const dx = goalX - npc.x, dy = goalY - npc.y;
+      const d = Math.hypot(dx, dy);
+      if (d > 1.8 && npc.floor === 1) {
+        const next = findNextStepBFS(state, 1, npc.x, npc.y, goalX, goalY, false);
+        if (next) {
+          const ang = Math.atan2(next.y - npc.y, next.x - npc.x);
+          npc.x += Math.cos(ang) * 1.4 * dt;
+          npc.y += Math.sin(ang) * 1.4 * dt;
+        }
+      }
+      continue;
+    }
+
+    // Bob patrols Basement (0) & Ground (1); Nandy patrols First (2), Attic (3) & Garden (4)
+    npc.floorSwitchTimer -= dt;
+    if (npc.floorSwitchTimer <= 0 && npc.mode === 'patrol') {
+      npc.floorSwitchTimer = 26;
+      if (npc.id === 'bob') {
+        npc.floor = p.floor <= 1 ? p.floor : (npc.floor === 0 ? 1 : 0);
+      } else {
+        npc.floor = p.floor >= 2 ? p.floor : (npc.floor === 2 ? 4 : 2);
+      }
+      const wp = npc.patrols[npc.floor][0];
+      npc.x = wp.x; npc.y = wp.y; npc.wpIdx = 0;
+    }
+
+    // Spatial sound cues when on same floor
+    if (npc.floor === p.floor) {
+      const dist = Math.hypot(npc.x - p.x, npc.y - p.y);
+      npc.stepTimer -= dt;
+      if (npc.stepTimer <= 0) {
+        npc.stepTimer = npc.id === 'bob' ? 0.58 : 0.42;
+        if (npc.id === 'bob') {
+          Sound.heavyStep(Math.max(0, 1 - dist / 11));
+        }
+      }
+      if (npc.id === 'bob') {
+        npc.whistleTimer -= dt;
+        if (npc.whistleTimer <= 0) {
+          npc.whistleTimer = 5.5 + Math.random() * 3;
+          Sound.bobWhistle(Math.max(0, 1 - dist / 12));
+          if (dist < 10) cueText = '♪ Bob is whistling nearby...';
+        }
+      } else if (dist < 8) {
+        cueText = 'Nandy is patrolling nearby!';
+      }
+
+      // Check Line of Sight to player (unless hidden or safe zone)
+      if (!p.hiding && !safe && hasLineOfSight(state, npc.floor, npc.x, npc.y, p.x, p.y)) {
+        if (npc.mode !== 'chase') {
+          Sound.alertSting();
+          showBanner(`${npc.name} spotted you! Run or hide!`);
+        }
+        npc.mode = 'chase';
+        npc.targetX = p.x;
+        npc.targetY = p.y;
+        npc.chaseMemory = 4.5;
+      } else if (npc.mode === 'chase') {
+        npc.chaseMemory -= dt;
+        if (npc.chaseMemory <= 0 || safe) {
+          npc.mode = 'patrol';
+          showBanner(`${npc.name} lost sight of you.`);
+        }
+      }
+
+      // Nandy investigates dropped items on her floor
+      if (npc.id === 'nandy' && npc.mode === 'patrol') {
+        for (const di of state.droppedItems) {
+          if (di.floor === npc.floor && Math.hypot(di.x - npc.x, di.y - npc.y) < 5.5 && !di.noticed) {
+            di.noticed = true;
+            npc.mode = 'investigate';
+            npc.targetX = di.x; npc.targetY = di.y; npc.waitTimer = 2.5;
+            cueText = 'Nandy noticed a dropped item!';
+            break;
+          }
+        }
+      }
+    }
+
+    // Move along BFS target
+    let tx = npc.targetX, ty = npc.targetY;
+    if (npc.mode === 'patrol') {
+      const pts = npc.patrols[npc.floor];
+      const wp = pts[npc.wpIdx % pts.length];
+      tx = wp.x; ty = wp.y;
+      if (Math.hypot(tx - npc.x, ty - npc.y) < 0.45) {
+        npc.wpIdx = (npc.wpIdx + 1) % pts.length;
+      }
+    } else if (npc.mode === 'investigate') {
+      if (Math.hypot(tx - npc.x, ty - npc.y) < 0.65) {
+        npc.waitTimer -= dt;
+        if (npc.waitTimer <= 0) npc.mode = 'patrol';
+        continue;
+      }
+    }
+
+    const step = findNextStepBFS(state, npc.floor, npc.x, npc.y, tx, ty, true);
+    if (step) {
+      const ang = Math.atan2(step.y - npc.y, step.x - npc.x);
+      const speed = npc.mode === 'chase' ? npc.chaseSpeed : npc.patrolSpeed;
+      npc.x += Math.cos(ang) * speed * dt;
+      npc.y += Math.sin(ang) * speed * dt;
+
+      // Criminals push open unlocked doors in their path
+      const fx = Math.floor(npc.x + Math.cos(ang) * 0.65);
+      const fy = Math.floor(npc.y + Math.sin(ang) * 0.65);
+      const dDoor = state.doors[npc.floor].find(dr => dr.x === fx && dr.y === fy);
+      if (dDoor && !dDoor.locked && dDoor.openAmt < 1) {
+        dDoor.opening = true;
+      }
+    }
+
+    // Catch check
+    if (npc.floor === p.floor && !p.hiding && !safe) {
+      const dist = Math.hypot(npc.x - p.x, npc.y - p.y);
+      if (dist < 0.72) {
+        triggerCaught(npc);
+        return;
+      }
+    }
+  }
+
+  if (cueText) showAudioCue(cueText);
+}
+
+function getMochiHint(state) {
+  const s = state.solved;
+  const inv = state.inventory;
+  const has = id => inv.some(i => i.id === id);
+
+  if (state.doors[0][0].locked) return 'Mochi meows at the shelf in your cell — grab the Rusty Cell Key and unlock the door!';
+  if (!state.flashbacks.includes(1)) return 'Mochi paws toward the Basement Forgery Workshop — check the Bulletin Board for an old circus photo!';
+  if (!s.cipher) return 'Mochi points at the Forgery Safe: check Flashback 1 to see how many juggling pins Bob & Nandy used (Shift = 3)!';
+  if (!s.waterjug) return 'Mochi trots into the Basement Boiler Room: measure 4 Liters using the 5L and 3L jugs to get the Fuel Can!';
+  if (!s.wine) return 'Mochi sniffs the Wine Cellar barrels: read the Vintage Ledger carefully to claim the Sturdy Rope!';
+  if (!s.spice) return 'Mochi heads up to the Ground Floor Kitchen: solve the Pantry Spice Algebra lock for coins!';
+  if (!s.dining) return 'Mochi sits by the Dining Table: use the napkin clues to match each seat and earn the Silver Key Shaft!';
+  if (!s.portraits) return 'Mochi watches the Talking Portraits in the Library: one always lies and one tells the truth. Which latch is safe?';
+  if (!s.clock) return 'Mochi gazes at the Entrance Hall Grandfather Clock: add Bob\'s boot-polishing and breakfast time to 6:00 AM!';
+  if (!s.mirror) return 'Mochi leaps onto the First Floor Master Bed: bounce the light beam with mirrors to claim the Bronze Key Bow!';
+  if (!s.piano) return 'Mochi taps the Music Room Piano: check your Journal for the Sheet Music note order!';
+  if (!s.sliding) return 'Mochi scratches the Guest Bedroom frame: unscramble the Maple Crest to uncover the Iron Hook!';
+  if (!s.boolean) return 'Mochi stares at Nandy\'s Closet panel: flip switches A, B, C, D so every logic gate reads TRUE for the Car Battery!';
+  if (!s.weighing) return 'Mochi inspects the Study Gold Bars: weigh 3 vs 3 first, then 1 vs 1 to catch the heavy fake in 2 weighings!';
+  if (!s.fountain) return 'Mochi chases leaves in the Garden Fountain: fill the 4×4 symbol grid so no row or column repeats!';
+  if (!s.fuses) return 'Mochi nudges the Tool Shed Fuse Box: balance Left = 8A and Right = 9A to power the Garage!';
+  if (!s.morse) return 'Mochi blinks at the Attic Lantern Chest: decode its 3-letter Morse flash (G-E-M) for the Window Crank!';
+  if (has('rope') && has('hook')) return 'Mochi purrs: select Rope or Iron Hook and press Combine to craft your Grappling Hook!';
+  return 'Mochi cheers you on! Head to the Front Door (3-part key), the Garage Car, or the Attic Window to escape!';
+}
+
+// ============================================================================
+// 7. INITIAL ENTITIES, SAVE/LOAD & JOURNAL/FLASHBACKS
+// ============================================================================
+function createInitialState() {
+  const grids = FLOOR_TEMPLATES.map(f => parseGrid(f.rows));
+  const doors = FLOOR_TEMPLATES.map(f => f.doors.map(d => ({
+    x: d.x, y: d.y, key: d.key, label: d.label, locked: d.locked, openAmt: 0, opening: false
+  })));
+
+  const entities = [
+    // Floor 0: Basement
+    { id: 'pickup_cell_key', floor: 0, x: 2.5, y: 1.8, type: 'pickup', item: 'cell_key', sprite: 'item_glow', label: 'Rusty Cell Key', bob: true, scale: 0.55 },
+    { id: 'note_welcome', floor: 0, x: 3.8, y: 1.8, type: 'clue', clueId: 'welcome', sprite: 'note', label: 'Your Pocket Sketchbook', scale: 0.7 },
+    { id: 'hide_b_cell', floor: 0, x: 1.8, y: 4.2, type: 'hide', hideKind: 'barrel', sprite: 'barrel', label: 'Hide inside Barrel' },
+    { id: 'stairs_0_to_1', floor: 0, x: 10.5, y: 1.8, type: 'portal', toFloor: 1, toX: 12.5, toY: 6.4, toAngle: -Math.PI/2, sprite: 'stairs', label: 'Stairs up to Ground Floor' },
+    { id: 'dw_0', floor: 0, x: 18.2, y: 2.0, type: 'dumbwaiter', sprite: 'desk', label: 'Use Dumbwaiter (Safe Elevator)' },
+    { id: 'clue_board', floor: 0, x: 17.2, y: 5.8, type: 'flashback_clue', fbId: 1, clueId: 'cipher_hint', sprite: 'note', label: 'Examine Bulletin Board Photo' },
+    { id: 'puz_cipher', floor: 0, x: 19.2, y: 7.5, type: 'puzzle', puzzleId: 'cipher', sprite: 'desk', label: 'Bob\'s Forgery Safe (Cipher)' },
+    { id: 'hide_b_forge', floor: 0, x: 19.2, y: 9.8, type: 'hide', hideKind: 'barrel', sprite: 'barrel', label: 'Hide inside Barrel' },
+    { id: 'puz_waterjug', floor: 0, x: 3.5, y: 14.5, type: 'puzzle', puzzleId: 'waterjug', sprite: 'boiler', label: 'Boiler Valve & Water Jugs' },
+    { id: 'note_routine', floor: 0, x: 2.0, y: 11.5, type: 'clue', clueId: 'routine_note', sprite: 'note', label: 'Read Bob\'s Daily Routine Note' },
+    { id: 'hide_b_boiler', floor: 0, x: 2.0, y: 8.2, type: 'hide', hideKind: 'barrel', sprite: 'barrel', label: 'Hide inside Barrel' },
+    { id: 'puz_wine', floor: 0, x: 18.0, y: 14.5, type: 'puzzle', puzzleId: 'wine', sprite: 'desk', label: 'Wine Vintage Ledger & Barrels' },
+    { id: 'pickup_coin_b', floor: 0, x: 10.2, y: 15.0, type: 'pickup', item: 'coin', sprite: 'item_glow', label: 'Shiny Coin', bob: true, scale: 0.5 },
+    { id: 'hide_b_wine1', floor: 0, x: 13.5, y: 15.2, type: 'hide', hideKind: 'barrel', sprite: 'barrel', label: 'Hide inside Wine Barrel' },
+
+    // Floor 1: Ground Floor
+    { id: 'stairs_1_to_0', floor: 1, x: 12.5, y: 7.3, type: 'portal', toFloor: 0, toX: 10.5, toY: 2.8, toAngle: Math.PI/2, sprite: 'stairs', label: 'Stairs down to Basement' },
+    { id: 'stairs_1_to_2', floor: 1, x: 7.8, y: 2.0, type: 'portal', toFloor: 2, toX: 7.8, toY: 3.2, toAngle: Math.PI/2, sprite: 'stairs', label: 'Grand Staircase up to First Floor' },
+    { id: 'puz_clock', floor: 1, x: 13.6, y: 2.2, type: 'puzzle', puzzleId: 'clock', sprite: 'clock', label: 'Grandfather Clock' },
+    { id: 'puz_spice', floor: 1, x: 2.2, y: 1.8, type: 'puzzle', puzzleId: 'spice', sprite: 'desk', label: 'Pantry Spice Padlock' },
+    { id: 'radio_kitchen', floor: 1, x: 4.5, y: 1.8, type: 'distract', sprite: 'radio', label: 'Toggle Kitchen Radio (Lure)' },
+    { id: 'dw_1', floor: 1, x: 1.6, y: 6.8, type: 'dumbwaiter', sprite: 'desk', label: 'Use Dumbwaiter (Safe Elevator)' },
+    { id: 'puz_dining', floor: 1, x: 3.4, y: 13.0, type: 'puzzle', puzzleId: 'dining', sprite: 'desk', label: 'Dining Table Seating Puzzle' },
+    { id: 'note_napkins', floor: 1, x: 1.8, y: 10.6, type: 'clue', clueId: 'napkins', sprite: 'note', label: 'Read Napkin Seating Clues' },
+    { id: 'hide_g_curtain', floor: 1, x: 1.8, y: 15.4, type: 'hide', hideKind: 'curtain', sprite: 'curtain', label: 'Hide behind Curtain' },
+    { id: 'puz_portraits', floor: 1, x: 19.2, y: 4.0, type: 'puzzle', puzzleId: 'portraits', sprite: 'desk', label: 'Talking Portraits (Knights & Knaves)' },
+    { id: 'hide_g_lib', floor: 1, x: 17.2, y: 1.8, type: 'hide', hideKind: 'curtain', sprite: 'curtain', label: 'Hide behind Library Curtain' },
+
+    // Floor 2: First Floor
+    { id: 'stairs_2_to_1', floor: 2, x: 7.8, y: 2.0, type: 'portal', toFloor: 1, toX: 7.8, toY: 3.2, toAngle: Math.PI/2, sprite: 'stairs', label: 'Stairs down to Ground Floor' },
+    { id: 'attic_hatch', floor: 2, x: 13.2, y: 2.0, type: 'attic_hatch', sprite: 'stairs', label: 'Attic Ladder Hatch' },
+    { id: 'dw_2', floor: 2, x: 10.6, y: 15.5, type: 'dumbwaiter', sprite: 'desk', label: 'Use Dumbwaiter (Safe Elevator)' },
+    { id: 'puz_mirror', floor: 2, x: 2.2, y: 2.2, type: 'puzzle', puzzleId: 'mirror', sprite: 'desk', label: 'Sunlit Mirror Vanity' },
+    { id: 'hide_f_wardrobe', floor: 2, x: 1.8, y: 6.2, type: 'hide', hideKind: 'wardrobe', sprite: 'wardrobe', label: 'Hide inside Wardrobe' },
+    { id: 'hide_f_bed1', floor: 2, x: 4.2, y: 2.0, type: 'hide', hideKind: 'bed', sprite: 'bed', label: 'Hide under Master Bed' },
+    { id: 'puz_sliding', floor: 2, x: 2.2, y: 14.5, type: 'puzzle', puzzleId: 'sliding', sprite: 'desk', label: 'Maple Crest Sliding Painting' },
+    { id: 'hide_f_curt', floor: 2, x: 1.8, y: 10.5, type: 'hide', hideKind: 'curtain', sprite: 'curtain', label: 'Hide behind Curtain' },
+    { id: 'hide_f_bed2', floor: 2, x: 4.2, y: 15.2, type: 'hide', hideKind: 'bed', sprite: 'bed', label: 'Hide under Guest Bed' },
+    { id: 'puz_piano', floor: 2, x: 18.8, y: 2.5, type: 'puzzle', puzzleId: 'piano', sprite: 'piano', label: 'Grand Piano Sequence Lock' },
+    { id: 'music_box', floor: 2, x: 16.8, y: 4.2, type: 'distract', sprite: 'radio', label: 'Wind Music Box (Lure)' },
+    { id: 'puz_boolean', floor: 2, x: 19.2, y: 8.8, type: 'puzzle', puzzleId: 'boolean', sprite: 'desk', label: 'Disguise Closet Logic Panel' },
+    { id: 'hide_f_closet', floor: 2, x: 16.8, y: 7.6, type: 'hide', hideKind: 'curtain', sprite: 'curtain', label: 'Hide behind Disguise Rack' },
+    { id: 'puz_weighing', floor: 2, x: 18.8, y: 14.5, type: 'puzzle', puzzleId: 'weighing', sprite: 'desk', label: 'Balance Scale & 8 Gold Bars' },
+
+    // Floor 3: Attic
+    { id: 'attic_down', floor: 3, x: 2.5, y: 2.5, type: 'portal', toFloor: 2, toX: 13.0, toY: 3.2, toAngle: Math.PI/2, sprite: 'stairs', label: 'Climb down to First Floor' },
+    { id: 'puz_morse', floor: 3, x: 6.5, y: 13.5, type: 'puzzle', puzzleId: 'morse', sprite: 'desk', label: 'Morse Blinking Lantern Chest' },
+    { id: 'hide_a_ward', floor: 3, x: 10.5, y: 3.5, type: 'hide', hideKind: 'wardrobe', sprite: 'wardrobe', label: 'Hide inside Old Wardrobe' },
+    { id: 'hide_a_bar', floor: 3, x: 12.0, y: 14.5, type: 'hide', hideKind: 'barrel', sprite: 'barrel', label: 'Hide inside Crate Barrel' },
+    { id: 'trophy_cab', floor: 3, x: 18.5, y: 5.0, type: 'trophy_loot', sprite: 'desk', label: 'Museum Trophy Loot Cabinet' },
+
+    // Floor 4: Garden & Garage
+    { id: 'puz_fountain', floor: 4, x: 8.5, y: 10.5, type: 'puzzle', puzzleId: 'fountain', sprite: 'fountain', label: 'Stone Courtyard Fountain' },
+    { id: 'hide_gar_curt', floor: 4, x: 2.5, y: 14.5, type: 'hide', hideKind: 'curtain', sprite: 'curtain', label: 'Hide in Gazebo Curtains' },
+    { id: 'puz_fuses', floor: 4, x: 1.8, y: 3.8, type: 'puzzle', puzzleId: 'fuses', sprite: 'desk', label: 'Tool Shed Fuse Box' },
+    { id: 'puz_car', floor: 4, x: 17.8, y: 8.5, type: 'car_escape', sprite: 'car', label: 'Getaway Car (Escape Route B)' },
+    { id: 'hide_gar_bar', floor: 4, x: 19.2, y: 3.0, type: 'hide', hideKind: 'barrel', sprite: 'barrel', label: 'Hide behind Oil Drum' }
+  ];
+
+  const npcs = [
+    {
+      id: 'bob', name: 'Bob', floor: 0, x: 9.5, y: 8.5,
+      patrolSpeed: 1.45, chaseSpeed: 2.35, mode: 'patrol', wpIdx: 0,
+      targetX: 9.5, targetY: 8.5, waitTimer: 0, chaseMemory: 0,
+      stepTimer: 0, whistleTimer: 3.0, floorSwitchTimer: 22,
+      patrols: {
+        0: [{ x: 8.5, y: 3.5 }, { x: 13.0, y: 3.5 }, { x: 13.0, y: 9.5 }, { x: 17.5, y: 8.0 }, { x: 12.0, y: 14.0 }, { x: 8.5, y: 8.5 }],
+        1: [{ x: 9.5, y: 3.5 }, { x: 13.0, y: 7.0 }, { x: 9.5, y: 13.5 }, { x: 3.5, y: 13.5 }, { x: 3.5, y: 4.0 }],
+        2: [{ x: 9.5, y: 4.0 }], 3: [{ x: 5.0, y: 5.0 }], 4: [{ x: 7.5, y: 4.0 }]
+      }
+    },
+    {
+      id: 'nandy', name: 'Nandy', floor: 2, x: 10.5, y: 10.5,
+      patrolSpeed: 2.15, chaseSpeed: 2.85, mode: 'patrol', wpIdx: 0,
+      targetX: 10.5, targetY: 10.5, waitTimer: 0, chaseMemory: 0,
+      stepTimer: 0, whistleTimer: 99, floorSwitchTimer: 20,
+      patrols: {
+        0: [{ x: 9.5, y: 4.5 }], 1: [{ x: 10.5, y: 4.5 }],
+        2: [{ x: 9.5, y: 4.0 }, { x: 17.5, y: 3.5 }, { x: 11.5, y: 11.5 }, { x: 3.5, y: 13.0 }, { x: 3.5, y: 4.0 }],
+        3: [{ x: 5.5, y: 6.5 }, { x: 16.5, y: 12.5 }, { x: 8.5, y: 13.5 }],
+        4: [{ x: 7.5, y: 4.5 }, { x: 11.5, y: 13.5 }, { x: 5.5, y: 13.5 }]
+      }
+    },
+    {
+      id: 'mochi', name: 'Mochi', floor: 1, x: 17.8, y: 13.5,
+      patrolSpeed: 1.4, chaseSpeed: 1.4, mode: 'patrol', wpIdx: 0, patrols: {}
+    }
+  ];
+
+  return {
+    day: 1,
+    maxDays: 5,
+    player: { floor: 0, x: 2.5, y: 3.0, angle: 0, crouch: false, moving: false, hiding: null, noise: 0 },
+    inventory: [],
+    selectedSlot: 0,
+    droppedItems: [],
+    solved: {},
+    clues: ['welcome'],
+    flashbacks: [],
+    atticUnlocked: false,
+    garagePowered: false,
+    trophyOpened: false,
+    frontLockParts: { key_bow: false, key_shaft: false, key_bit: false },
+    carParts: { fuel: false, car_key: false, car_battery: false },
+    grids,
+    doors,
+    entities,
+    npcs
+  };
+}
+
+let STATE = null;
+
+function saveGame() {
+  if (!STATE) return;
+  try {
+    const payload = {
+      day: STATE.day,
+      player: STATE.player,
+      inventory: STATE.inventory,
+      selectedSlot: STATE.selectedSlot,
+      droppedItems: STATE.droppedItems,
+      solved: STATE.solved,
+      clues: STATE.clues,
+      flashbacks: STATE.flashbacks,
+      atticUnlocked: STATE.atticUnlocked,
+      garagePowered: STATE.garagePowered,
+      trophyOpened: STATE.trophyOpened,
+      frontLockParts: STATE.frontLockParts,
+      carParts: STATE.carParts,
+      doorsState: STATE.doors.map(fl => fl.map(d => ({ locked: d.locked, openAmt: d.openAmt }))),
+      collectedIds: STATE.entities.filter(e => e.collected).map(e => e.id)
+    };
+    localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
+  } catch (e) {}
+}
+
+function loadGame() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return null;
+    const p = JSON.parse(raw);
+    const st = createInitialState();
+    st.day = p.day || 1;
+    Object.assign(st.player, p.player || {});
+    st.player.hiding = null;
+    st.inventory = p.inventory || [];
+    st.selectedSlot = p.selectedSlot || 0;
+    st.droppedItems = p.droppedItems || [];
+    st.solved = p.solved || {};
+    st.clues = p.clues || ['welcome'];
+    st.flashbacks = p.flashbacks || [];
+    st.atticUnlocked = !!p.atticUnlocked;
+    st.garagePowered = !!p.garagePowered;
+    st.trophyOpened = !!p.trophyOpened;
+    st.frontLockParts = p.frontLockParts || st.frontLockParts;
+    st.carParts = p.carParts || st.carParts;
+    if (p.doorsState) {
+      p.doorsState.forEach((fl, fi) => fl.forEach((ds, di) => {
+        if (st.doors[fi] && st.doors[fi][di]) {
+          st.doors[fi][di].locked = ds.locked;
+          st.doors[fi][di].openAmt = ds.openAmt;
+        }
+      }));
+    }
+    if (p.collectedIds) {
+      const set = new Set(p.collectedIds);
+      st.entities.forEach(e => { if (set.has(e.id)) e.collected = true; });
+    }
+    return st;
+  } catch (e) { return null; }
+}
+
+// ============================================================================
+// 8. FLASHBACK COMIC CUTSCENES (5 EPISODES)
+// ============================================================================
+const FLASHBACK_DATA = {
+  1: {
+    title: 'Flashback 1: The Juggling Scoundrels',
+    panels: [
+      { scene: 'circus', text: 'Years ago, Bob and Nandy performed as street jugglers in Willow Creek Square.' },
+      { scene: 'pins', text: 'Wait — look closely at the torn photo: Bob is juggling EXACTLY 3 PINS (circled in red: Shift = +3!).' },
+      { scene: 'steal', text: 'They soon realized audience pockets were far more profitable than juggling tips.' }
+    ]
+  },
+  2: {
+    title: 'Flashback 2: The Midnight Museum Heist',
+    panels: [
+      { scene: 'museum', text: 'One stormy Tuesday, Bob & Nandy snuck into the Maple Hollow History Museum.' },
+      { scene: 'gem', text: 'Using Nandy\'s cunning disguises and Bob\'s crowbar, they swiped the Star of Maple Hollow!' }
+    ]
+  },
+  3: {
+    title: 'Flashback 3: The Fake Haunting',
+    panels: [
+      { scene: 'chase', text: 'Sirens wailed! Police chased them into the abandoned Maple Hollow Manor at the edge of town.' },
+      { scene: 'ghost', text: 'To scare off curious locals, Bob rattled basement pipes and Nandy hung bedsheets—NO real ghosts at all!' }
+    ]
+  },
+  4: {
+    title: 'Flashback 4: Your Investigation',
+    panels: [
+      { scene: 'sketch', text: 'You hiked up to the old manor with your sketchbook for a local-history project.' },
+      { scene: 'locked', text: 'Caught peeking at their crates, Bob locked you in the cellar—big mistake, because you brought your brain!' }
+    ]
+  },
+  5: {
+    title: 'Final Flashback: Case Closed!',
+    panels: [
+      { scene: 'escape', text: 'With your clever escape into the night, you flagged down Officer Penny right on Maple Lane!' },
+      { scene: 'arrest', text: 'Bob tried hiding behind a lampshade while Nandy claimed to be "an antique coat rack"—Officer Penny wasn\'t fooled!' },
+      { scene: 'hero', text: 'The Star of Maple Hollow returned safely to the museum, and Mochi got a giant saucer of cream!' }
+    ]
+  }
+};
+
+function drawComicPanel(canvas, scene) {
+  const g = canvas.getContext('2d');
+  const w = canvas.width, h = canvas.height;
+  g.fillStyle = '#f8eed8'; g.fillRect(0, 0, w, h);
+
+  if (scene === 'circus' || scene === 'pins' || scene === 'steal') {
+    g.fillStyle = '#87b8d9'; g.fillRect(0, 0, w, h * 0.68);
+    g.fillStyle = '#c49d68'; g.fillRect(0, h * 0.68, w, h * 0.32);
+    // Bob & Nandy cartoon figures
+    g.fillStyle = '#2b4c7e'; g.beginPath(); g.arc(70, 96, 18, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#f4c59f'; g.beginPath(); g.arc(70, 68, 12, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#6c3461'; g.fillRect(148, 72, 24, 42);
+    g.fillStyle = '#f7cfb0'; g.beginPath(); g.arc(160, 60, 11, 0, Math.PI * 2); g.fill();
+    if (scene === 'pins') {
+      // 3 juggling pins circled in red!
+      [[85, 28], [115, 18], [145, 30]].forEach(([px, py]) => {
+        g.fillStyle = '#d4942a'; g.beginPath(); g.ellipse(px, py, 5, 12, 0.2, 0, Math.PI * 2); g.fill();
+      });
+      g.strokeStyle = '#b83b2e'; g.lineWidth = 3;
+      g.beginPath(); g.ellipse(115, 25, 44, 20, 0, 0, Math.PI * 2); g.stroke();
+      g.fillStyle = '#b83b2e'; g.font = 'bold 12px monospace'; g.fillText('3 PINS (+3)', 12, 22);
+    } else if (scene === 'steal') {
+      g.fillStyle = '#d4942a'; g.beginPath(); g.arc(115, 88, 12, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#231b15'; g.font = 'bold 14px sans-serif'; g.fillText('$$$', 103, 93);
+    }
+  } else if (scene === 'museum' || scene === 'gem') {
+    g.fillStyle = '#1f2b42'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#9aa0a6'; g.fillRect(85, 76, 50, 54);
+    g.fillStyle = '#5eead4';
+    g.beginPath(); g.moveTo(110, 38); g.lineTo(126, 56); g.lineTo(110, 74); g.lineTo(94, 56); g.closePath(); g.fill();
+    g.strokeStyle = '#ffd15c'; g.lineWidth = 2; g.stroke();
+  } else if (scene === 'chase' || scene === 'ghost') {
+    g.fillStyle = '#232e47'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#473026'; g.fillRect(40, 48, 140, 82);
+    if (scene === 'ghost') {
+      g.fillStyle = '#fff'; g.beginPath(); g.arc(110, 82, 20, Math.PI, 0); g.lineTo(130, 118); g.lineTo(90, 118); g.closePath(); g.fill();
+      g.fillStyle = '#231b15'; g.fillRect(102, 76, 5, 5); g.fillRect(114, 76, 5, 5);
+      g.fillStyle = '#ffd15c'; g.font = 'bold 11px sans-serif'; g.fillText('BOO? NOPE!', 76, 30);
+    } else {
+      g.fillStyle = '#e63946'; g.fillRect(26, 100, 16, 8);
+      g.fillStyle = '#4ea8de'; g.fillRect(42, 100, 16, 8);
+    }
+  } else if (scene === 'sketch' || scene === 'locked') {
+    g.fillStyle = '#3b2d23'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#faf4e6'; g.fillRect(62, 34, 96, 72);
+    g.strokeStyle = '#231b15'; g.lineWidth = 3;
+    if (scene === 'locked') {
+      for (let x = 35; x < w; x += 30) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
+    } else {
+      g.strokeRect(82, 50, 56, 38);
+    }
+  } else {
+    // Ending panels
+    g.fillStyle = '#223654'; g.fillRect(0, 0, w, h * 0.72);
+    g.fillStyle = '#2f6b43'; g.fillRect(0, h * 0.72, w, h * 0.28);
+    if (scene === 'arrest') {
+      g.fillStyle = '#2b4c7e'; g.fillRect(45, 62, 36, 46);
+      g.fillStyle = '#ffd15c'; g.beginPath(); g.moveTo(40, 62); g.lineTo(86, 62); g.lineTo(74, 34); g.lineTo(52, 34); g.closePath(); g.fill();
+      g.fillStyle = '#3b82f6'; g.fillRect(130, 58, 36, 52);
+      g.fillStyle = '#ffd15c'; g.fillRect(143, 46, 10, 8);
+    } else if (scene === 'hero') {
+      g.fillStyle = '#5eead4'; g.beginPath(); g.moveTo(110, 26); g.lineTo(130, 50); g.lineTo(110, 74); g.lineTo(90, 50); g.closePath(); g.fill();
+      g.fillStyle = '#f2a154'; g.beginPath(); g.arc(158, 102, 12, 0, Math.PI * 2); g.fill();
+    } else {
+      g.fillStyle = '#fff2b2'; g.beginPath(); g.arc(176, 34, 16, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#c43e2f'; g.fillRect(58, 78, 86, 34);
+    }
+  }
+}
+
+let activeFB = null, fbStep = 0;
+function openFlashback(fbId, onDone) {
+  if (!STATE.flashbacks.includes(fbId)) {
+    STATE.flashbacks.push(fbId);
+    saveGame();
+  }
+  const fb = FLASHBACK_DATA[fbId];
+  if (!fb) return;
+  activeFB = { fb, onDone };
+  fbStep = 0;
+  document.getElementById('fb-title').textContent = fb.title;
+  const grid = document.getElementById('fb-panels');
+  grid.innerHTML = '';
+  fb.panels.forEach((p, idx) => {
+    const box = document.createElement('div');
+    box.className = 'comic-panel';
+    const cv = document.createElement('canvas');
+    cv.width = 220; cv.height = 140;
+    drawComicPanel(cv, p.scene);
+    const cap = document.createElement('div');
+    cap.className = 'comic-caption';
+    cap.textContent = p.text;
+    cap.style.opacity = idx === 0 ? '1' : '0.35';
+    box.appendChild(cv); box.appendChild(cap);
+    grid.appendChild(box);
+  });
+  renderFBStep();
+  setModal('flashback-screen', true);
+}
+
+let typeTimer = null;
+function renderFBStep() {
+  if (!activeFB) return;
+  const panels = activeFB.fb.panels;
+  const caps = document.querySelectorAll('#fb-panels .comic-caption');
+  caps.forEach((c, i) => { c.style.opacity = i <= fbStep ? '1' : '0.35'; });
+  document.getElementById('fb-counter').textContent = `Panel ${fbStep + 1} of ${panels.length}`;
+  document.getElementById('btn-fb-next').style.display = fbStep < panels.length - 1 ? 'inline-block' : 'none';
+  const target = panels[fbStep].text;
+  const box = document.getElementById('fb-narration');
+  clearInterval(typeTimer);
+  box.textContent = '';
+  let idx = 0;
+  typeTimer = setInterval(() => {
+    box.textContent += target[idx++];
+    if (idx >= target.length) clearInterval(typeTimer);
+  }, 18);
+}
+
+function closeFlashback() {
+  clearInterval(typeTimer);
+  setModal('flashback-screen', false);
+  const cb = activeFB?.onDone;
+  activeFB = null;
+  if (cb) cb();
+}
+
+// ============================================================================
+// 9. EXPLORER'S JOURNAL (MAP, CLUES, ROUTES, FLASHBACKS)
+// ============================================================================
+let journalTab = 'map';
+function openJournal(tab = 'map') {
+  journalTab = tab;
+  document.querySelectorAll('.tab-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.tab === tab);
+  });
+  renderJournal();
+  setModal('journal-screen', true);
+}
+
+function renderJournal() {
+  const body = document.getElementById('journal-body');
+  if (journalTab === 'map') {
+    const f = STATE.player.floor;
+    body.innerHTML = `<p style="margin:0 0 8px 0; font-size:13px; color:var(--ink-soft);"><strong>${FLOOR_TEMPLATES[f].name}</strong> — Green = Safe Zone · Gold Dots = Clues / Puzzles · You = Red Arrow</p><canvas id="map-cv" width="440" height="360" style="width:100%; max-width:440px; border:2px solid #8a7352; border-radius:8px; display:block; margin:0 auto;"></canvas>`;
+    const cv = document.getElementById('map-cv');
+    const g = cv.getContext('2d');
+    const cw = 20, ch = 20;
+    const grid = STATE.grids[f];
+    for (let y = 0; y < MAP_H; y++) {
+      for (let x = 0; x < MAP_W; x++) {
+        const cell = grid[y][x];
+        g.fillStyle = cell === 0 ? '#faf4e6' : cell === 90 ? '#c47c38' : '#3d3026';
+        g.fillRect(x * cw, y * ch, cw, ch);
+        g.strokeStyle = 'rgba(0,0,0,0.08)'; g.strokeRect(x * cw, y * ch, cw, ch);
+      }
+    }
+    FLOOR_TEMPLATES[f].safeRects.forEach(s => {
+      g.fillStyle = 'rgba(47, 122, 87, 0.35)';
+      g.fillRect(s.x1 * cw, s.y1 * ch, (s.x2 - s.x1 + 1) * cw, (s.y2 - s.y1 + 1) * ch);
+    });
+    STATE.entities.forEach(e => {
+      if (e.floor !== f || e.collected) return;
+      g.fillStyle = e.type === 'hide' ? '#6c3461' : '#d4942a';
+      g.beginPath(); g.arc(e.x * cw, e.y * ch, 4, 0, Math.PI * 2); g.fill();
+    });
+    // Player arrow
+    const px = STATE.player.x * cw, py = STATE.player.y * ch, a = STATE.player.angle;
+    g.fillStyle = '#b83b2e';
+    g.beginPath();
+    g.moveTo(px + Math.cos(a) * 8, py + Math.sin(a) * 8);
+    g.lineTo(px + Math.cos(a + 2.4) * 7, py + Math.sin(a + 2.4) * 7);
+    g.lineTo(px + Math.cos(a - 2.4) * 7, py + Math.sin(a - 2.4) * 7);
+    g.closePath(); g.fill();
+  } else if (journalTab === 'clues') {
+    body.innerHTML = STATE.clues.map(cid => {
+      const c = CLUE_TEXTS[cid];
+      return c ? `<div class="clue-box"><strong>${c.title}</strong><br>${c.text}</div>` : '';
+    }).join('') || '<p>No clues collected yet.</p>';
+  } else if (journalTab === 'routes') {
+    const has = id => STATE.inventory.some(i => i.id === id);
+    body.innerHTML = `
+      <div class="clue-box"><strong>Route A: Front Exit Door (Ground Floor)</strong><br>
+      Insert all 3 Master Key parts (or combine them):<br>
+      · Bronze Key Bow: ${STATE.frontLockParts.key_bow || has('key_bow') || has('master_key') ? 'Found' : 'Master Bedroom Mirror Puzzle'}<br>
+      · Silver Key Shaft: ${STATE.frontLockParts.key_shaft || has('key_shaft') || has('master_key') ? 'Found' : 'Dining Room Napkin Grid'}<br>
+      · Gold Key Bit: ${STATE.frontLockParts.key_bit || has('key_bit') || has('master_key') ? 'Found' : 'Music Room Grand Piano'}</div>
+      <div class="clue-box"><strong>Route B: Garage Getaway Car (Garden & Garage)</strong><br>
+      · Garage Power: ${STATE.garagePowered ? 'Powered' : 'Tool Shed Fuse Box'}<br>
+      · Fuel Can: ${STATE.carParts.fuel || has('fuel') ? 'Found' : 'Basement Boiler Water Jugs'}<br>
+      · Car Key: ${STATE.carParts.car_key || has('car_key') ? 'Found' : 'Basement Forgery Cipher'}<br>
+      · Car Battery: ${STATE.carParts.car_battery || has('car_battery') ? 'Found' : 'Nandy\'s Closet Logic Panel'}</div>
+      <div class="clue-box"><strong>Route C: Attic Window Escape (Attic Loot Room)</strong><br>
+      · Attic Hatch Key: ${STATE.atticUnlocked || has('attic_key') ? 'Unlocked' : 'Entrance Hall Grandfather Clock'}<br>
+      · Grappling Hook (Rope + Iron Hook): ${has('grappling_hook') ? 'Crafted' : 'Wine Cellar (Rope) + Guest Bedroom (Hook)'}<br>
+      · Folding Ladder: ${has('ladder') ? 'Found' : 'Garden Fountain Grid'}<br>
+      · Window Latch Crank: ${has('crank') ? 'Found' : 'Attic Morse Lantern Chest'}</div>`;
+  } else {
+    body.innerHTML = [1, 2, 3, 4, 5].map(id => {
+      const unlocked = STATE.flashbacks.includes(id);
+      const fb = FLASHBACK_DATA[id];
+      return `<div class="clue-box" style="display:flex; justify-content:space-between; align-items:center; gap:12px;">
+        <div><strong>${fb.title}</strong><br><span style="font-size:12px; color:var(--ink-soft);">${unlocked ? 'Unlocked — Click to replay' : 'Solve more puzzles to unlock'}</span></div>
+        ${unlocked ? `<button class="btn brass" onclick="window.__playFB(${id})">Watch</button>` : ''}
+      </div>`;
+    }).join('');
+  }
+}
+window.__playFB = id => { setModal('journal-screen', false); openFlashback(id); };
+
+// ============================================================================
+// 10. INVENTORY, CRAFTING & INTERACTION HELPERS
+// ============================================================================
+function addItem(itemId) {
+  if (STATE.inventory.length >= 5) {
+    showBanner('Inventory full (5 slots)! Drop an item with [Q] to make room.');
+    return false;
+  }
+  STATE.inventory.push({ id: itemId });
+  Sound.pickup();
+  updateInventoryHUD();
+  saveGame();
+  return true;
+}
+
+function removeItemAt(idx) {
+  STATE.inventory.splice(idx, 1);
+  if (STATE.selectedSlot >= STATE.inventory.length) STATE.selectedSlot = Math.max(0, STATE.inventory.length - 1);
+  updateInventoryHUD();
+  saveGame();
+}
+
+function consumeItemId(itemId) {
+  const idx = STATE.inventory.findIndex(i => i.id === itemId);
+  if (idx !== -1) { removeItemAt(idx); return true; }
+  return false;
+}
+
+function getCombinableRecipe() {
+  const has = id => STATE.inventory.some(i => i.id === id);
+  if (has('rope') && has('hook')) {
+    return { req: ['rope', 'hook'], out: 'grappling_hook', label: 'Craft Grappling Hook' };
+  }
+  if (has('key_bow') && has('key_shaft') && has('key_bit')) {
+    return { req: ['key_bow', 'key_shaft', 'key_bit'], out: 'master_key', label: 'Assemble Master Key' };
+  }
+  return null;
+}
+
+function tryCombine() {
+  const rec = getCombinableRecipe();
+  if (!rec) return;
+  rec.req.forEach(consumeItemId);
+  addItem(rec.out);
+  Sound.puzzleSolved();
+  showBanner(`Crafted: ${ITEMS[rec.out].name}!`);
+}
+
+function dropSelectedItem() {
+  if (!STATE.inventory.length || STATE.player.hiding) return;
+  const item = STATE.inventory[STATE.selectedSlot];
+  if (!item) return;
+  const p = STATE.player;
+  const isCoin = item.id === 'coin';
+  const throwDist = isCoin ? 2.4 : 0.7;
+  let tx = p.x + Math.cos(p.angle) * throwDist;
+  let ty = p.y + Math.sin(p.angle) * throwDist;
+  if (!isTileWalkable(STATE, p.floor, Math.floor(tx), Math.floor(ty), false)) {
+    tx = p.x + Math.cos(p.angle) * 0.45;
+    ty = p.y + Math.sin(p.angle) * 0.45;
+    if (!isTileWalkable(STATE, p.floor, Math.floor(tx), Math.floor(ty), false)) {
+      tx = p.x; ty = p.y;
+    }
+  }
+  removeItemAt(STATE.selectedSlot);
+  STATE.droppedItems.push({ floor: p.floor, x: tx, y: ty, id: item.id, noticed: false });
+  if (isCoin) {
+    Sound.coinClink();
+    p.noise = Math.min(100, p.noise + 65);
+    alertNearestCriminal(STATE, p.floor, tx, ty, 'a ringing coin clink');
+    showBanner('Tossed a Shiny Coin to distract Bob & Nandy!');
+  } else {
+    Sound.footstep(0.8);
+    p.noise = Math.min(100, p.noise + 38);
+    alertNearestCriminal(STATE, p.floor, tx, ty, 'a dropped item thud');
+    showBanner(`Dropped ${ITEMS[item.id].name}.`);
+  }
+  saveGame();
+}
+
+function updateInventoryHUD() {
+  const bar = document.getElementById('inv-bar');
+  bar.innerHTML = '';
+  for (let i = 0; i < 5; i++) {
+    const slot = document.createElement('div');
+    slot.className = 'inv-slot' + (STATE.selectedSlot === i ? ' selected' : '');
+    const it = STATE.inventory[i];
+    slot.innerHTML = `<span class="slot-num">${i + 1}</span>` +
+      (it ? `<span class="slot-icon" title="${ITEMS[it.id].name}">${ITEMS[it.id].icon}</span>` : '');
+    slot.onclick = () => { STATE.selectedSlot = i; updateInventoryHUD(); };
+    bar.appendChild(slot);
+  }
+  const sel = STATE.inventory[STATE.selectedSlot];
+  document.getElementById('inv-selected-name').textContent = sel ? `${ITEMS[sel.id].name} — ${ITEMS[sel.id].desc}` : 'Empty Hand';
+  document.getElementById('btn-drop').style.display = sel ? 'inline-block' : 'none';
+  const rec = getCombinableRecipe();
+  const cBtn = document.getElementById('btn-combine');
+  if (rec) { cBtn.style.display = 'inline-block'; cBtn.textContent = rec.label; }
+  else cBtn.style.display = 'none';
+}
+
+// ============================================================================
+// 11. 16 LOGIC PUZZLES + ESCAPE & DUMBWAITER MODALS
+// ============================================================================
+let activeMorseTimer = null;
+
+function closePuzzle() {
+  clearInterval(activeMorseTimer);
+  activeMorseTimer = null;
+  setModal('puzzle-screen', false);
+}
+
+function setPuzzleMsg(text, ok) {
+  const m = document.getElementById('puzzle-msg');
+  m.textContent = text;
+  m.className = 'puzzle-msg ' + (ok ? 'ok' : 'err');
+}
+
+function completePuzzle(id, rewardItem, msg, fbId = null, extraFn = null) {
+  STATE.solved[id] = true;
+  Sound.puzzleSolved();
+  if (extraFn) extraFn();
+  if (rewardItem) addItem(rewardItem);
+  saveGame();
+  setPuzzleMsg(msg, true);
+  setTimeout(() => {
+    closePuzzle();
+    showBanner(msg);
+    if (fbId && !STATE.flashbacks.includes(fbId)) {
+      openFlashback(fbId);
+    }
+  }, 1100);
+}
+
+function openPuzzle(puzzleId) {
+  const titleEl = document.getElementById('puzzle-title');
+  const descEl = document.getElementById('puzzle-desc');
+  const body = document.getElementById('puzzle-body');
+  setPuzzleMsg('', true);
+  clearInterval(activeMorseTimer);
+
+  if (STATE.solved[puzzleId] && puzzleId !== 'wiring') {
+    titleEl.textContent = 'Already Solved';
+    descEl.textContent = 'You already solved this lock and collected its reward.';
+    body.innerHTML = '<div class="clue-box">This mechanism is open and quiet.</div>';
+    setModal('puzzle-screen', true);
+    return;
+  }
+
+  // 1. Dining Room Logic Grid
+  if (puzzleId === 'dining') {
+    titleEl.textContent = 'Dining Room Seating Logic';
+    descEl.textContent = 'Assign Bob, Nandy, Mochi, and Chef to Seats 1–4 using the napkin clues.';
+    const opts = ['Bob', 'Nandy', 'Mochi', 'Chef'];
+    body.innerHTML = `
+      <div class="clue-box"><strong>Napkin Clues:</strong><br>
+      1. The Chef sits at <strong>Seat 4</strong> to stay near the kitchen.<br>
+      2. Mochi refuses to sit at Seat 1 or Seat 4.<br>
+      3. Bob sits immediately to the left of Nandy (Seat(Bob) + 1 = Seat(Nandy)).</div>
+      <div class="puzzle-stage" style="display:grid; grid-template-columns:repeat(4,1fr); gap:10px;">
+        ${[1,2,3,4].map(n => `<div><strong>Seat ${n}</strong><br><select id="seat-${n}" class="btn" style="width:100%; margin-top:6px;">
+          ${opts.map(o => `<option value="${o}">${o}</option>`).join('')}
+        </select></div>`).join('')}
+      </div>
+      <div class="btn-row"><button class="btn primary" id="p-submit">Check Seating</button></div>`;
+    setModal('puzzle-screen', true);
+    document.getElementById('p-submit').onclick = () => {
+      const vals = [1,2,3,4].map(n => document.getElementById('seat-' + n).value);
+      if (vals[0]==='Bob' && vals[1]==='Nandy' && vals[2]==='Mochi' && vals[3]==='Chef') {
+        completePuzzle('dining', 'key_shaft', 'Sideboard unlocked! Found Silver Key Shaft (Master Key Part 2).');
+      } else {
+        setPuzzleMsg('Not quite! Check who must be at Seat 4 and keep Bob immediately left of Nandy.', false);
+      }
+    };
+  }
+
+  // 2. Knights & Knaves Talking Portraits
+  else if (puzzleId === 'portraits') {
+    titleEl.textContent = 'Talking Portraits: Knights & Knaves';
+    descEl.textContent = 'One portrait ALWAYS tells the truth; the other ALWAYS lies. Deduce which bookcase latch is safe!';
+    body.innerHTML = `
+      <div class="clue-box">
+        <strong>Sir Alistair says:</strong> "Both of us are telling the truth, and the <strong>LEFT</strong> latch is safe!"<br><br>
+        <strong>Lady Beatrice says:</strong> "Only one of us tells the truth, and the <strong>CENTER</strong> latch is safe!"
+      </div>
+      <div class="puzzle-stage">
+        <p style="margin:0 0 10px 0; font-size:13px;">Pull one hidden bookcase latch (wrong latches sound an alarm!):</p>
+        <div class="btn-row">
+          <button class="btn" id="lat-l">Pull Left Latch</button>
+          <button class="btn" id="lat-c">Pull Center Latch</button>
+          <button class="btn" id="lat-r">Pull Right Latch</button>
+        </div>
+      </div>`;
+    setModal('puzzle-screen', true);
+    const wrong = () => {
+      Sound.alertSting();
+      STATE.player.noise = 85;
+      alertNearestCriminal(STATE, STATE.player.floor, STATE.player.x, STATE.player.y, 'the library portrait alarm');
+      setPuzzleMsg('CLANG! Wrong latch! Wait — if one always lies, could Alistair ever claim BOTH tell the truth?', false);
+    };
+    document.getElementById('lat-l').onclick = wrong;
+    document.getElementById('lat-r').onclick = wrong;
+    document.getElementById('lat-c').onclick = () => {
+      if (!STATE.clues.includes('sheet_music')) STATE.clues.push('sheet_music');
+      completePuzzle('portraits', 'sheet_music', 'Secret shelf opened! Found Sheet Music (added to Journal) + Flashback 3!', 3);
+    };
+  }
+
+  // 3. Grand Piano Sequence Lock
+  else if (puzzleId === 'piano') {
+    titleEl.textContent = 'Grand Piano Melody Lock';
+    descEl.textContent = 'Play the 6-note melody from the Library Sheet Music to unlock the piano bench.';
+    const hasSheet = STATE.clues.includes('sheet_music');
+    let entered = [];
+    const target = ['C', 'E', 'G', 'F', 'D', 'C'];
+    body.innerHTML = `
+      <div class="clue-box">${hasSheet ? CLUE_TEXTS.sheet_music.text : 'Hint: You haven\'t found the Sheet Music in the Library yet! Deduce: Lowest (C), two right (E), fifth (G), one left (F), skip down (D), home (C).'}</div>
+      <div class="puzzle-stage">
+        <div id="piano-seq" class="mono" style="text-align:center; font-size:18px; font-weight:700; margin-bottom:12px;">Notes: (empty)</div>
+        <div class="piano-keys">
+          ${['C','D','E','F','G','A'].map(k => `<button class="piano-key" data-n="${k}">${k}</button>`).join('')}
+        </div>
+        <div class="btn-row" style="justify-content:center;"><button class="btn" id="piano-clear">Clear Notes</button></div>
+      </div>`;
+    setModal('puzzle-screen', true);
+    const upd = () => { document.getElementById('piano-seq').textContent = 'Notes: ' + (entered.join(' - ') || '(empty)'); };
+    document.querySelectorAll('.piano-key').forEach(btn => {
+      btn.onclick = () => {
+        const n = btn.dataset.n;
+        Sound.pianoNote(n);
+        entered.push(n);
+        upd();
+        if (entered.length === target.length) {
+          if (entered.every((v, i) => v === target[i])) {
+            completePuzzle('piano', 'key_bit', 'Piano bench popped open! Found Gold Key Bit (Master Key Part 3).');
+          } else {
+            entered = [];
+            setPuzzleMsg('Wrong melody — sequence cleared. Check the Sheet Music clues!', false);
+            setTimeout(upd, 500);
+          }
+        }
+      };
+    });
+    document.getElementById('piano-clear').onclick = () => { entered = []; upd(); };
+  }
+
+  // 4. Bob's Diary Caesar Cipher
+  else if (puzzleId === 'cipher') {
+    titleEl.textContent = "Bob's Forgery Safe — Caesar Cipher";
+    descEl.textContent = 'Decode the 4-letter encrypted password "VWDU" by shifting each letter backward by the juggling pin count.';
+    const shiftHint = STATE.flashbacks.includes(1)
+      ? 'From Flashback 1 Photo: 3 Juggling Pins -> Shift BACK by 3 (e.g. D->A, E->B, V->S).'
+      : 'Tip: Inspect the Bulletin Board right behind you in the Forgery Workshop to see the shift number!';
+    const cur = [0, 0, 0, 0];
+    const alpha = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    body.innerHTML = `
+      <div class="clue-box">Encrypted Diary Code: <strong class="mono" style="font-size:18px;">V W D U</strong><br>${shiftHint}</div>
+      <div class="puzzle-stage" style="text-align:center;">
+        <div style="display:flex; justify-content:center; gap:12px;">
+          ${[0,1,2,3].map(i => `<div>
+            <button class="btn" data-d="${i}" data-dir="1">▲</button>
+            <div id="ciph-${i}" class="mono" style="font-size:28px; font-weight:800; padding:8px 14px; background:#fff; border:2px solid #8a7352; border-radius:8px; margin:6px 0;">A</div>
+            <button class="btn" data-d="${i}" data-dir="-1">▼</button>
+          </div>`).join('')}
+        </div>
+        <div class="btn-row" style="justify-content:center;"><button class="btn primary" id="ciph-go">Unlock Safe</button></div>
+      </div>`;
+    setModal('puzzle-screen', true);
+    document.querySelectorAll('[data-d]').forEach(b => {
+      b.onclick = () => {
+        const i = +b.dataset.d, dir = +b.dataset.dir;
+        cur[i] = (cur[i] + dir + 26) % 26;
+        document.getElementById('ciph-' + i).textContent = alpha[cur[i]];
+      };
+    });
+    document.getElementById('ciph-go').onclick = () => {
+      const word = cur.map(i => alpha[i]).join('');
+      if (word === 'STAR') {
+        completePuzzle('cipher', 'car_key', 'Safe clicked open! Found the Car Key + unlocked Flashback 2!', 2);
+      } else {
+        setPuzzleMsg(`"${word}" is incorrect. Shift V, W, D, U backward by 3 letters!`, false);
+      }
+    };
+  }
+
+  // 5. Water Jug 4L Puzzle
+  else if (puzzleId === 'waterjug') {
+    titleEl.textContent = 'Boiler Valve — Measure Exactly 4 Liters';
+    descEl.textContent = 'Use the 5L and 3L jugs to place exactly 4L in the 5L jug to shut off the steam valve.';
+    let j5 = 0, j3 = 0;
+    body.innerHTML = `
+      <div class="puzzle-stage" style="text-align:center;">
+        <div style="display:flex; justify-content:center; gap:34px; align-items:flex-end; margin:12px 0;">
+          <div>
+            <div style="width:74px; height:120px; border:3px solid #3c454e; border-radius:0 0 10px 10px; position:relative; background:#e7edf2; overflow:hidden;">
+              <div id="w5-bar" style="position:absolute; bottom:0; left:0; right:0; height:0%; background:#4fa3d1; transition:height 0.2s;"></div>
+            </div>
+            <div id="w5-txt" class="mono" style="margin-top:6px; font-weight:700;">5L Jug: 0L</div>
+          </div>
+          <div>
+            <div style="width:62px; height:84px; border:3px solid #3c454e; border-radius:0 0 10px 10px; position:relative; background:#e7edf2; overflow:hidden;">
+              <div id="w3-bar" style="position:absolute; bottom:0; left:0; right:0; height:0%; background:#4fa3d1; transition:height 0.2s;"></div>
+            </div>
+            <div id="w3-txt" class="mono" style="margin-top:6px; font-weight:700;">3L Jug: 0L</div>
+          </div>
+        </div>
+        <div class="btn-row" style="justify-content:center;">
+          <button class="btn" id="wj-f5">Fill 5L</button>
+          <button class="btn" id="wj-f3">Fill 3L</button>
+          <button class="btn brass" id="wj-5to3">Pour 5L → 3L</button>
+          <button class="btn brass" id="wj-3to5">Pour 3L → 5L</button>
+          <button class="btn" id="wj-e5">Empty 5L</button>
+          <button class="btn" id="wj-e3">Empty 3L</button>
+        </div>
+      </div>`;
+    setModal('puzzle-screen', true);
+    const sync = () => {
+      document.getElementById('w5-bar').style.height = (j5 / 5 * 100) + '%';
+      document.getElementById('w3-bar').style.height = (j3 / 3 * 100) + '%';
+      document.getElementById('w5-txt').textContent = `5L Jug: ${j5}L`;
+      document.getElementById('w3-txt').textContent = `3L Jug: ${j3}L`;
+      if (j5 === 4) {
+        completePuzzle('waterjug', 'fuel', 'Steam valve turned off! Found a full Fuel Can.');
+      }
+    };
+    document.getElementById('wj-f5').onclick = () => { j5 = 5; sync(); };
+    document.getElementById('wj-f3').onclick = () => { j3 = 3; sync(); };
+    document.getElementById('wj-e5').onclick = () => { j5 = 0; sync(); };
+    document.getElementById('wj-e3').onclick = () => { j3 = 0; sync(); };
+    document.getElementById('wj-5to3').onclick = () => { const m = Math.min(j5, 3 - j3); j5 -= m; j3 += m; sync(); };
+    document.getElementById('wj-3to5').onclick = () => { const m = Math.min(j3, 5 - j5); j3 -= m; j5 += m; sync(); };
+  }
+
+  // 6. Balance Scale 8 Gold Bars in 2 Weighings
+  else if (puzzleId === 'weighing') {
+    titleEl.textContent = '8 Gold Bars — 2-Weighing Balance Scale';
+    descEl.textContent = '7 gold bars weigh 100g each. ONE counterfeit bar is HEAVIER (110g). Find it in at most 2 weighings!';
+    let fake = 1 + Math.floor(Math.random() * 8);
+    let left = [], right = [], uses = 2;
+    const renderScale = (resTxt = 'Place bars onto Left/Right pans, then click Weigh.') => {
+      body.innerHTML = `
+        <div class="clue-box">Remaining Weighings: <strong class="mono">${uses}</strong> · Result: <strong>${resTxt}</strong></div>
+        <div class="puzzle-stage">
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:12px;">
+            <div style="background:#fff; padding:10px; border-radius:8px; border:1px solid #bba887;">
+              <strong>Left Pan</strong><div id="pan-l" style="min-height:42px;">${left.map(b => `<span class="bar-chip" data-rml="${b}">#${b}</span>`).join('') || '<span style="font-size:12px;color:#888;">Empty</span>'}</div>
+            </div>
+            <div style="background:#fff; padding:10px; border-radius:8px; border:1px solid #bba887;">
+              <strong>Right Pan</strong><div id="pan-r" style="min-height:42px;">${right.map(b => `<span class="bar-chip" data-rmr="${b}">#${b}</span>`).join('') || '<span style="font-size:12px;color:#888;">Empty</span>'}</div>
+            </div>
+          </div>
+          <div><strong>Available Bars</strong> (click to add to Left, Shift/Alt-click or use toggle for Right):</div>
+          <div style="margin:8px 0;">
+            ${[1,2,3,4,5,6,7,8].map(b => {
+              const inPan = left.includes(b) || right.includes(b);
+              return `<span style="display:inline-flex; gap:2px; margin:3px;">
+                <button class="btn" style="padding:5px 8px;" ${inPan?'disabled':''} data-addl="${b}">#${b}→L</button>
+                <button class="btn" style="padding:5px 8px;" ${inPan?'disabled':''} data-addr="${b}">R</button>
+              </span>`;
+            }).join('')}
+          </div>
+          <div class="btn-row">
+            <button class="btn brass" id="sc-weigh" ${uses <= 0 ? 'disabled' : ''}>Weigh Pans</button>
+            <button class="btn" id="sc-clear">Clear Pans</button>
+            <button class="btn" id="sc-reset">New Random Trial</button>
+          </div>
+          <div style="margin-top:14px; border-top:1px solid #cbb998; padding-top:10px;">
+            <strong>Accuse Counterfeit Bar:</strong>
+            ${[1,2,3,4,5,6,7,8].map(b => `<button class="bar-chip" data-accuse="${b}">#${b}</button>`).join('')}
+          </div>
+        </div>`;
+      body.querySelectorAll('[data-addl]').forEach(el => el.onclick = () => { left.push(+el.dataset.addl); renderScale(resTxt); });
+      body.querySelectorAll('[data-addr]').forEach(el => el.onclick = () => { right.push(+el.dataset.addr); renderScale(resTxt); });
+      body.querySelectorAll('[data-rml]').forEach(el => el.onclick = () => { left = left.filter(x => x !== +el.dataset.rml); renderScale(resTxt); });
+      body.querySelectorAll('[data-rmr]').forEach(el => el.onclick = () => { right = right.filter(x => x !== +el.dataset.rmr); renderScale(resTxt); });
+      document.getElementById('sc-clear').onclick = () => { left = []; right = []; renderScale(resTxt); };
+      document.getElementById('sc-reset').onclick = () => { fake = 1 + Math.floor(Math.random() * 8); left = []; right = []; uses = 2; setPuzzleMsg('', true); renderScale('Fresh trial started!'); };
+      document.getElementById('sc-weigh').onclick = () => {
+        if (uses <= 0) return;
+        uses--;
+        const wl = left.reduce((s, b) => s + (b === fake ? 110 : 100), 0);
+        const wr = right.reduce((s, b) => s + (b === fake ? 110 : 100), 0);
+        const txt = wl > wr ? 'LEFT PAN IS HEAVIER!' : wr > wl ? 'RIGHT PAN IS HEAVIER!' : 'BOTH PANS BALANCED!';
+        left = []; right = [];
+        renderScale(txt);
+      };
+      body.querySelectorAll('[data-accuse]').forEach(el => el.onclick = () => {
+        const guess = +el.dataset.accuse;
+        if (guess === fake) {
+          completePuzzle('weighing', 'trophy_key', `Correct! Bar #${fake} was counterfeit! Found Trophy Cabinet Key.`);
+        } else {
+          fake = 1 + Math.floor(Math.random() * 8); left = []; right = []; uses = 2;
+          setPuzzleMsg(`Nope, Bar #${guess} weighed 100g! Resetting bars—try weighing 3 vs 3 first.`, false);
+          renderScale('Try again (3 vs 3 first!).');
+        }
+      });
+    };
+    setModal('puzzle-screen', true);
+    renderScale();
+  }
+
+  // 7. Mirror & Light-Beam Puzzle
+  else if (puzzleId === 'mirror') {
+    titleEl.textContent = 'Sunlit Vanity — Mirror Light-Beam Lock';
+    descEl.textContent = 'Click mirror slots to cycle (/ or \\) and bounce the sunbeam from (Row 3, Col 1) into the Sensor (Row 5, Col 2).';
+    const blocks = new Set(['2,3', '1,1', '3,3']);
+    const mirrors = { '2,2': 0, '0,2': 0, '0,4': 0, '4,4': 0 }; // 0=none, 1='/', 2='\'
+    const drawM = () => {
+      // Trace ray
+      const lit = new Set();
+      let r = 2, c = 0, dr = 0, dc = 1, won = false;
+      for (let step = 0; step < 30; step++) {
+        if (r < 0 || r >= 5 || c < 0 || c >= 5) break;
+        const k = r + ',' + c;
+        if (blocks.has(k)) break;
+        lit.add(k);
+        if (r === 4 && c === 1) { won = true; break; }
+        const m = mirrors[k];
+        if (m === 1) { const ndr = -dc, ndc = -dr; dr = ndr; dc = ndc; }
+        else if (m === 2) { const ndr = dc, ndc = dr; dr = ndr; dc = ndc; }
+        r += dr; c += dc;
+      }
+      body.innerHTML = `<div class="puzzle-stage"><div class="mirror-grid" style="grid-template-columns:repeat(5,58px);">
+        ${Array.from({length:25}, (_, idx) => {
+          const rr = Math.floor(idx / 5), cc = idx % 5, k = rr + ',' + cc;
+          let txt = '';
+          if (rr === 2 && cc === 0) txt = '☀️→';
+          else if (rr === 4 && cc === 1) txt = '🎯';
+          else if (blocks.has(k)) txt = '🪵';
+          else if (k in mirrors) txt = mirrors[k] === 0 ? '·' : mirrors[k] === 1 ? '╱' : '╲';
+          const bg = lit.has(k) ? '#614b1c' : blocks.has(k) ? '#4f3b2c' : '#2b231d';
+          return `<button class="mirror-cell" style="background:${bg};" data-mk="${k}">${txt}</button>`;
+        }).join('')}
+      </div></div>`;
+      body.querySelectorAll('[data-mk]').forEach(el => {
+        const k = el.dataset.mk;
+        if (k in mirrors) {
+          el.onclick = () => { mirrors[k] = (mirrors[k] + 1) % 3; drawM(); };
+        }
+      });
+      if (won) completePuzzle('mirror', 'key_bow', 'Beam hit the sensor! Found Bronze Key Bow (Master Key Part 1).');
+    };
+    setModal('puzzle-screen', true);
+    drawM();
+  }
+
+  // 8. Sliding Tile Crest Puzzle
+  else if (puzzleId === 'sliding') {
+    titleEl.textContent = 'Maple Crest Sliding Painting';
+    descEl.textContent = 'Slide tiles adjacent to the empty space until numbers 1–8 are in order.';
+    let board = [1, 2, 3, 4, 5, 6, 7, 8, 0];
+    // Guaranteed solvable shuffle (20 random valid moves)
+    let blank = 8;
+    for (let i = 0; i < 24; i++) {
+      const r = Math.floor(blank / 3), c = blank % 3;
+      const nb = [];
+      if (r > 0) nb.push(blank - 3); if (r < 2) nb.push(blank + 3);
+      if (c > 0) nb.push(blank - 1); if (c < 2) nb.push(blank + 1);
+      const pick = nb[Math.floor(Math.random() * nb.length)];
+      [board[blank], board[pick]] = [board[pick], board[blank]];
+      blank = pick;
+    }
+    const drawS = () => {
+      body.innerHTML = `<div class="puzzle-stage"><div class="sliding-grid">
+        ${board.map((v, i) => `<button class="slide-tile ${v===0?'empty':''}" data-si="${i}">${v || ''}</button>`).join('')}
+      </div></div>`;
+      body.querySelectorAll('[data-si]').forEach(el => {
+        el.onclick = () => {
+          const i = +el.dataset.si, bi = board.indexOf(0);
+          const dist = Math.abs(Math.floor(i/3) - Math.floor(bi/3)) + Math.abs((i%3) - (bi%3));
+          if (dist === 1) {
+            [board[i], board[bi]] = [board[bi], board[i]];
+            drawS();
+            if (board.slice(0,8).every((v, idx) => v === idx + 1)) {
+              completePuzzle('sliding', 'hook', 'Painting swung open! Found Iron Hook + unlocked Flashback 4!', 4);
+            }
+          }
+        };
+      });
+    };
+    setModal('puzzle-screen', true);
+    drawS();
+  }
+
+  // 9. Grandfather Clock Routine Puzzle
+  else if (puzzleId === 'clock') {
+    titleEl.textContent = 'Grandfather Clock Routine Lock';
+    descEl.textContent = 'Set the clock to the exact time Bob finishes breakfast and winds it.';
+    let hr = 12, min = 0;
+    const clue = STATE.clues.includes('routine_note')
+      ? CLUE_TEXTS.routine_note.text
+      : 'Tip: Bob\'s Daily Routine Note in the Basement Boiler Room reveals his exact breakfast schedule!';
+    const drawC = () => {
+      const hh = String(hr).padStart(2, '0'), mm = String(min).padStart(2, '0');
+      body.innerHTML = `
+        <div class="clue-box">${clue}</div>
+        <div class="puzzle-stage" style="text-align:center;">
+          <div class="mono" style="font-size:36px; font-weight:800; margin-bottom:10px;">${hh}:${mm}</div>
+          <div class="btn-row" style="justify-content:center;">
+            <button class="btn" id="cl-hm">-1 Hr</button>
+            <button class="btn" id="cl-hp">+1 Hr</button>
+            <button class="btn" id="cl-mm">-15 Min</button>
+            <button class="btn" id="cl-mp">+15 Min</button>
+          </div>
+          <div class="btn-row" style="justify-content:center;"><button class="btn primary" id="cl-set">Wind Clock</button></div>
+        </div>`;
+      document.getElementById('cl-hm').onclick = () => { hr = hr === 1 ? 12 : hr - 1; drawC(); };
+      document.getElementById('cl-hp').onclick = () => { hr = hr === 12 ? 1 : hr + 1; drawC(); };
+      document.getElementById('cl-mm').onclick = () => { min = (min + 45) % 60; drawC(); };
+      document.getElementById('cl-mp').onclick = () => { min = (min + 15) % 60; drawC(); };
+      document.getElementById('cl-set').onclick = () => {
+        if (hr === 7 && min === 45) {
+          completePuzzle('clock', 'attic_key', 'BONG! Secret drawer dropped the Attic Hatch Key!');
+        } else {
+          setPuzzleMsg('Wrong time! Add 1 hour + 45 minutes to 6:00 AM.', false);
+        }
+      };
+    };
+    setModal('puzzle-screen', true);
+    drawC();
+  }
+
+  // 10. Boolean Logic Security Panel
+  else if (puzzleId === 'boolean') {
+    titleEl.textContent = "Nandy's Disguise Closet — Boolean Logic Panel";
+    descEl.textContent = 'Set switches A, B, C, D so all three logic gates evaluate to TRUE.';
+    const sw = { A: false, B: false, C: false, D: false };
+    const drawB = () => {
+      const g1 = sw.B && sw.C;
+      const g2 = sw.A !== sw.B;
+      const g3 = sw.C !== sw.D;
+      body.innerHTML = `
+        <div class="puzzle-stage">
+          <div style="display:flex; justify-content:center; gap:12px; margin-bottom:14px;">
+            ${['A','B','C','D'].map(k => `<button class="btn ${sw[k]?'sage':''}" data-sw="${k}">${k}: ${sw[k]?'ON (1)':'OFF (0)'}</button>`).join('')}
+          </div>
+          <div class="clue-box mono">
+            Gate 1 (B AND C): <strong>${g1 ? 'TRUE' : 'FALSE'}</strong><br>
+            Gate 2 (A XOR B): <strong>${g2 ? 'TRUE' : 'FALSE'}</strong><br>
+            Gate 3 (C XOR D): <strong>${g3 ? 'TRUE' : 'FALSE'}</strong>
+          </div>
+        </div>`;
+      body.querySelectorAll('[data-sw]').forEach(b => b.onclick = () => { sw[b.dataset.sw] = !sw[b.dataset.sw]; drawB(); });
+      if (g1 && g2 && g3) {
+        completePuzzle('boolean', 'car_battery', 'All gates TRUE! Locker opened — found a charged Car Battery!');
+      }
+    };
+    setModal('puzzle-screen', true);
+    drawB();
+  }
+
+  // 11. Tool Shed Fuse Box
+  else if (puzzleId === 'fuses') {
+    titleEl.textContent = 'Tool Shed Fuse Box — Balance Currents';
+    descEl.textContent = 'Place two fuses in Left (8A total) and two in Right (9A total) to power the Garage.';
+    const vals = [2, 3, 5, 7];
+    let left = [], right = [];
+    const drawF = () => {
+      const lSum = left.reduce((a,b) => a+b, 0), rSum = right.reduce((a,b) => a+b, 0);
+      body.innerHTML = `
+        <div class="puzzle-stage">
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:12px;">
+            <div class="clue-box"><strong>Left Branch (Target 8A): ${lSum}A</strong><br>${left.map(v=>v+'A').join(' + ') || 'Empty'}</div>
+            <div class="clue-box"><strong>Right Branch (Target 9A): ${rSum}A</strong><br>${right.map(v=>v+'A').join(' + ') || 'Empty'}</div>
+          </div>
+          <div>Assign Fuses:
+            ${vals.map(v => {
+              const used = left.includes(v) || right.includes(v);
+              return `<span style="margin-right:8px;">
+                <button class="btn" ${used||left.length>=2?'disabled':''} data-fl="${v}">${v}A→L</button>
+                <button class="btn" ${used||right.length>=2?'disabled':''} data-fr="${v}">${v}A→R</button>
+              </span>`;
+            }).join('')}
+          </div>
+          <div class="btn-row"><button class="btn" id="fuse-clr">Reset Fuses</button></div>
+        </div>`;
+      body.querySelectorAll('[data-fl]').forEach(b => b.onclick = () => { left.push(+b.dataset.fl); drawF(); });
+      body.querySelectorAll('[data-fr]').forEach(b => b.onclick = () => { right.push(+b.dataset.fr); drawF(); });
+      document.getElementById('fuse-clr').onclick = () => { left = []; right = []; drawF(); };
+      if (left.length === 2 && right.length === 2 && lSum === 8 && rSum === 9) {
+        completePuzzle('fuses', null, 'HUMMM! Electric Garage Door is now powered and unlocked!', null, () => {
+          STATE.garagePowered = true;
+          const gd = STATE.doors[4].find(d => d.key === 'garage_power');
+          if (gd) gd.locked = false;
+        });
+      }
+    };
+    setModal('puzzle-screen', true);
+    drawF();
+  }
+
+  // 12. Garden Fountain 4x4 Latin Square
+  else if (puzzleId === 'fountain') {
+    titleEl.textContent = 'Garden Fountain — 4×4 Symbol Tablet';
+    descEl.textContent = 'Fill every blank tile so each row and column contains ☀️, 🌙, ★, and 🍁 exactly once.';
+    const syms = ['☀️', '🌙', '★', '🍁'];
+    const fixed = [
+      [0, -1, 2, -1],
+      [-1, 0, -1, 2],
+      [-1, 3, 1, -1],
+      [3, -1, -1, 1]
+    ];
+    const grid = fixed.map(r => r.slice());
+    const drawL = () => {
+      body.innerHTML = `<div class="puzzle-stage"><div class="latin-grid" style="grid-template-columns:repeat(4,60px);">
+        ${grid.flatMap((row, r) => row.map((v, c) => {
+          const isFix = fixed[r][c] !== -1;
+          return `<button class="latin-cell ${isFix?'fixed':''}" data-lr="${r}" data-lc="${c}">${v === -1 ? '·' : syms[v]}</button>`;
+        })).join('')}
+      </div></div>`;
+      body.querySelectorAll('.latin-cell:not(.fixed)').forEach(el => {
+        el.onclick = () => {
+          const r = +el.dataset.lr, c = +el.dataset.lc;
+          grid[r][c] = (grid[r][c] + 1) % 4;
+          drawL();
+          // Verify complete Latin square
+          let ok = true;
+          for (let i = 0; i < 4; i++) {
+            const rs = new Set(grid[i]), cs = new Set([0,1,2,3].map(r2 => grid[r2][i]));
+            if (rs.size < 4 || rs.has(-1) || cs.size < 4 || cs.has(-1)) { ok = false; break; }
+          }
+          if (ok) completePuzzle('fountain', 'ladder', 'Fountain drained! Found a Folding Ladder inside the basin!');
+        };
+      });
+    };
+    setModal('puzzle-screen', true);
+    drawL();
+  }
+
+  // 13. Wine Cellar Vintage Ordering
+  else if (puzzleId === 'wine') {
+    titleEl.textContent = 'Wine Cellar — Vintage Order Lock';
+    descEl.textContent = 'Order the 4 barrels from 1 (Oldest) to 4 (Newest) using the Cellar Ledger.';
+    const wines = ['Riesling', 'Cabernet', 'Merlot', 'Pinot'];
+    body.innerHTML = `
+      <div class="clue-box"><strong>Cellar Ledger:</strong><br>
+      1. Cabernet is older than Merlot, but newer than Riesling.<br>
+      2. Pinot is the newest vintage in the entire cellar.</div>
+      <div class="puzzle-stage" style="display:grid; grid-template-columns:repeat(4,1fr); gap:8px;">
+        ${[1,2,3,4].map(n => `<div><strong>#${n} ${n===1?'(Oldest)':n===4?'(Newest)':''}</strong>
+          <select id="wine-${n}" class="btn" style="width:100%; margin-top:6px;">
+            ${wines.map(w => `<option value="${w}">${w}</option>`).join('')}
+          </select></div>`).join('')}
+      </div>
+      <div class="btn-row"><button class="btn primary" id="wine-go">Turn Spigots</button></div>`;
+    setModal('puzzle-screen', true);
+    document.getElementById('wine-go').onclick = () => {
+      const vals = [1,2,3,4].map(n => document.getElementById('wine-' + n).value);
+      if (vals[0]==='Riesling' && vals[1]==='Cabernet' && vals[2]==='Merlot' && vals[3]==='Pinot') {
+        completePuzzle('wine', 'rope', 'False barrel swung open! Found a Sturdy Rope.');
+      } else {
+        setPuzzleMsg('Not quite! Put Pinot at #4 and keep Riesling → Cabernet → Merlot in order.', false);
+      }
+    };
+  }
+
+  // 14. Attic Morse Lantern Chest
+  else if (puzzleId === 'morse') {
+    titleEl.textContent = 'Attic Morse Lantern Chest';
+    descEl.textContent = 'Watch the blinking lantern (or read its pattern strip) and enter the 3-letter word.';
+    body.innerHTML = `
+      <div class="clue-box"><strong>Morse Key:</strong> G = <code>--·</code> · E = <code>·</code> · M = <code>--</code> · K = <code>-·-</code> · Y = <code>-·--</code> · A = <code>·-</code></div>
+      <div class="puzzle-stage" style="text-align:center;">
+        <div id="morse-lamp" style="width:54px; height:54px; border-radius:50%; margin:0 auto 10px; background:#3b2d23; border:3px solid #8a7352;"></div>
+        <div id="morse-strip" class="mono" style="font-size:18px; letter-spacing:3px; margin-bottom:12px;">[ --· ] &nbsp; [ · ] &nbsp; [ -- ]</div>
+        <input id="morse-in" class="btn mono" maxlength="3" placeholder="3 letters" style="text-transform:uppercase; width:140px; text-align:center;">
+        <button class="btn primary" id="morse-go">Unlock Chest</button>
+      </div>`;
+    setModal('puzzle-screen', true);
+    const seq = [1,1,1,0,1,1,1,0,1,0,0,0, 1,0,0,0, 1,1,1,0,1,1,1,0,0,0,0];
+    let step = 0;
+    activeMorseTimer = setInterval(() => {
+      const lamp = document.getElementById('morse-lamp');
+      if (!lamp) return;
+      lamp.style.background = seq[step % seq.length] ? '#ffd559' : '#3b2d23';
+      step++;
+    }, 240);
+    document.getElementById('morse-go').onclick = () => {
+      const val = document.getElementById('morse-in').value.trim().toUpperCase();
+      if (val === 'GEM') {
+        completePuzzle('morse', 'crank', 'Chest clicked open! Found the Window Latch Crank!');
+      } else {
+        setPuzzleMsg('Incorrect! Decode [--·] [·] [--] using the Morse Key above.', false);
+      }
+    };
+  }
+
+  // 15. Kitchen Spice Algebra Padlock
+  else if (puzzleId === 'spice') {
+    titleEl.textContent = 'Kitchen Pantry — Spice Algebra Lock';
+    descEl.textContent = 'Solve Nandy\'s soup equations for the 3-digit dial (Pepper - Garlic - Onion).';
+    body.innerHTML = `
+      <div class="clue-box mono">
+        🌶️ + 🌶️ + 🌶️ = 15<br>
+        🌶️ + 🧄 + 🧄 = 9<br>
+        (🧄 × 🧅) + 🌶️ = 13
+      </div>
+      <div class="puzzle-stage" style="text-align:center;">
+        Code (🌶️ - 🧄 - 🧅):
+        <input id="sp-1" type="number" min="0" max="9" value="0" class="btn mono" style="width:60px;">
+        <input id="sp-2" type="number" min="0" max="9" value="0" class="btn mono" style="width:60px;">
+        <input id="sp-3" type="number" min="0" max="9" value="0" class="btn mono" style="width:60px;">
+        <button class="btn primary" id="sp-go">Open Pantry</button>
+      </div>`;
+    setModal('puzzle-screen', true);
+    document.getElementById('sp-go').onclick = () => {
+      const a = +document.getElementById('sp-1').value;
+      const b = +document.getElementById('sp-2').value;
+      const c = +document.getElementById('sp-3').value;
+      if (a === 5 && b === 2 && c === 4) {
+        completePuzzle('spice', 'coin', 'Pantry unlocked! Found a Shiny Coin (use [Q] to distract Bob & Nandy).');
+      } else {
+        setPuzzleMsg('Recheck the equations: 3 Peppers = 15, so Pepper = 5!', false);
+      }
+    };
+  }
+
+  // 16. Garage Car Escape & Ignition Wiring
+  else if (puzzleId === 'wiring') {
+    titleEl.textContent = 'Getaway Car — Escape Route B';
+    const has = id => STATE.inventory.some(i => i.id === id);
+    if (has('fuel')) { consumeItemId('fuel'); STATE.carParts.fuel = true; }
+    if (has('car_key')) { consumeItemId('car_key'); STATE.carParts.car_key = true; }
+    if (has('car_battery')) { consumeItemId('car_battery'); STATE.carParts.car_battery = true; }
+    saveGame();
+
+    const ready = STATE.carParts.fuel && STATE.carParts.car_key && STATE.carParts.car_battery;
+    descEl.textContent = 'Install Fuel, Car Battery, and Car Key, then wire Terminals 1–3 to start the engine!';
+    body.innerHTML = `
+      <div class="clue-box">
+        <strong>Parts Installed:</strong>
+        Fuel Can: <strong>${STATE.carParts.fuel ? 'Yes' : 'Missing (Boiler Room)'}</strong> ·
+        Car Key: <strong>${STATE.carParts.car_key ? 'Yes' : 'Missing (Forgery Safe)'}</strong> ·
+        Battery: <strong>${STATE.carParts.car_battery ? 'Yes' : 'Missing (Disguise Closet)'}</strong><br>
+        <strong>Wiring Note:</strong> ${CLUE_TEXTS.car_wiring.text}
+      </div>
+      <div class="puzzle-stage" style="display:grid; grid-template-columns:repeat(3,1fr); gap:10px;">
+        ${[1,2,3].map(n => `<div><strong>Terminal ${n}</strong>
+          <select id="w-t${n}" class="btn" style="width:100%; margin-top:6px;">
+            <option>Red</option><option>Blue</option><option>Green</option>
+          </select></div>`).join('')}
+      </div>
+      <div class="btn-row"><button class="btn primary" id="w-go" ${!ready?'disabled':''}>${ready ? 'Start Car & Escape!' : 'Install Missing Parts First'}</button></div>`;
+    setModal('puzzle-screen', true);
+    document.getElementById('w-go').onclick = () => {
+      const t1 = document.getElementById('w-t1').value;
+      const t2 = document.getElementById('w-t2').value;
+      const t3 = document.getElementById('w-t3').value;
+      if (t1 === 'Blue' && t2 === 'Green' && t3 === 'Red') {
+        closePuzzle();
+        triggerEscape('Escape Route B: Getaway Car!', 'You roared Bob & Nandy\'s own getaway car straight through the Maple Hollow gate!');
+      } else {
+        setPuzzleMsg('Engine sputtered! Remember: Blue on Terminal 1, and Red NOT on Terminal 2.', false);
+      }
+    };
+  }
+}
+
+function openDumbwaiter() {
+  document.getElementById('puzzle-title').textContent = 'Dumbwaiter — Safe Stealth Elevator';
+  document.getElementById('puzzle-desc').textContent = 'Bob and Nandy cannot fit in the Dumbwaiter shaft! Pick a floor to travel safely.';
+  setPuzzleMsg('', true);
+  const body = document.getElementById('puzzle-body');
+  body.innerHTML = `<div class="puzzle-stage"><div class="btn-row" style="justify-content:center;">
+    <button class="btn brass" id="dw-f0">Basement Workshop</button>
+    <button class="btn brass" id="dw-f1">Ground Floor (Kitchen)</button>
+    <button class="btn brass" id="dw-f2">First Floor Landing</button>
+  </div></div>`;
+  setModal('puzzle-screen', true);
+  const go = (fl, x, y) => { closePuzzle(); transitionFloor(fl, x, y, 0, 'Rode the Dumbwaiter safely.'); };
+  document.getElementById('dw-f0').onclick = () => go(0, 17.5, 2.0);
+  document.getElementById('dw-f1').onclick = () => go(1, 1.8, 6.2);
+  document.getElementById('dw-f2').onclick = () => go(2, 10.6, 14.5);
+}
+
+// ============================================================================
+// 12. PLAYER INTERACTION, RAY TARGETING & ESCAPE TRIGGERS
+// ============================================================================
+function getFacingTarget() {
+  const p = STATE.player;
+  const dx = Math.cos(p.angle), dy = Math.sin(p.angle);
+
+  // 1. Check nearby entities in front of player
+  let bestEnt = null, bestScore = 99;
+  for (const e of STATE.entities) {
+    if (e.floor !== p.floor || e.collected) continue;
+    const vx = e.x - p.x, vy = e.y - p.y;
+    const dist = Math.hypot(vx, vy);
+    if (dist > 2.15) continue;
+    const dot = (vx * dx + vy * dy) / Math.max(0.01, dist);
+    if (dot > 0.68 && dist < bestScore) { bestScore = dist; bestEnt = e; }
+  }
+
+  // Check dropped items
+  let bestDrop = null, dropScore = 99;
+  for (let i = 0; i < STATE.droppedItems.length; i++) {
+    const di = STATE.droppedItems[i];
+    if (di.floor !== p.floor) continue;
+    const vx = di.x - p.x, vy = di.y - p.y;
+    const dist = Math.hypot(vx, vy);
+    if (dist > 1.9) continue;
+    const dot = (vx * dx + vy * dy) / Math.max(0.01, dist);
+    if (dot > 0.68 && dist < dropScore) { dropScore = dist; bestDrop = { idx: i, di }; }
+  }
+
+  // 2. Check wall/door directly along aim ray up to 1.85 units
+  let wallHit = null;
+  for (let d = 0.4; d <= 1.85; d += 0.15) {
+    const cx = Math.floor(p.x + dx * d), cy = Math.floor(p.y + dy * d);
+    if (cx < 0 || cx >= MAP_W || cy < 0 || cy >= MAP_H) break;
+    const cell = STATE.grids[p.floor][cy][cx];
+    if (cell === 90) {
+      const door = STATE.doors[p.floor].find(dr => dr.x === cx && dr.y === cy);
+      if (door) { wallHit = { kind: 'door', door, dist: d }; break; }
+    } else if (cell === 11 || cell === 16 || cell === 9) {
+      wallHit = { kind: 'special_wall', cell, x: cx, y: cy, dist: d }; break;
+    } else if (cell > 0) break;
+  }
+
+  if (bestDrop && dropScore <= bestScore) return { kind: 'dropped', ...bestDrop };
+  if (bestEnt && (!wallHit || bestScore <= wallHit.dist + 0.35)) return { kind: 'entity', ent: bestEnt };
+  return wallHit;
+}
+
+function interact() {
+  if (STATE.player.hiding) {
+    STATE.player.hiding = null;
+    document.getElementById('peek-overlay').className = '';
+    document.getElementById('hide-badge').style.display = 'none';
+    return;
+  }
+  const tgt = getFacingTarget();
+  if (!tgt) return;
+
+  if (tgt.kind === 'dropped') {
+    if (addItem(tgt.di.id)) {
+      STATE.droppedItems.splice(tgt.idx, 1);
+      showBanner(`Picked up ${ITEMS[tgt.di.id].name}`);
+      saveGame();
+    }
+    return;
+  }
+
+  if (tgt.kind === 'door') {
+    const d = tgt.door;
+    if (d.locked) {
+      if (d.key === 'garage_power') {
+        Sound.lockedRattle();
+        showBanner('Electric Garage Door has no power! Fix the Tool Shed Fuse Box.');
+        return;
+      }
+      if (d.key && consumeItemId(d.key)) {
+        d.locked = false;
+        d.opening = true;
+        Sound.doorCreak();
+        showBanner(`Unlocked ${d.label}!`);
+        saveGame();
+      } else {
+        Sound.lockedRattle();
+        showBanner(`${d.label} is locked! Requires: ${ITEMS[d.key]?.name || 'Key'}.`);
+      }
+    } else {
+      d.opening = d.openAmt < 0.5;
+      Sound.doorCreak();
+      STATE.player.noise = Math.min(100, STATE.player.noise + 22);
+      saveGame();
+    }
+    return;
+  }
+
+  if (tgt.kind === 'special_wall') {
+    if (tgt.cell === 11) {
+      // Front Exit Door (Escape Route A)
+      const has = id => STATE.inventory.some(i => i.id === id);
+      if (has('master_key')) {
+        consumeItemId('master_key');
+        triggerEscape('Escape Route A: The Front Door!', 'You turned the assembled Master Key in the triple lock and stepped out into the crisp moonlight!');
+        return;
+      }
+      ['key_bow', 'key_shaft', 'key_bit'].forEach(k => {
+        if (has(k)) { consumeItemId(k); STATE.frontLockParts[k] = true; }
+      });
+      saveGame();
+      const fl = STATE.frontLockParts;
+      if (fl.key_bow && fl.key_shaft && fl.key_bit) {
+        triggerEscape('Escape Route A: The Front Door!', 'All 3 Master Key parts clicked into place—freedom at last!');
+      } else {
+        Sound.lockedRattle();
+        const got = [fl.key_bow?'Bow':null, fl.key_shaft?'Shaft':null, fl.key_bit?'Bit':null].filter(Boolean);
+        showBanner(`Front Exit Lock (${got.length}/3 parts inserted). Need Bronze Bow, Silver Shaft & Gold Bit!`);
+      }
+      return;
+    }
+    if (tgt.cell === 9) {
+      if (STATE.player.floor === 1) transitionFloor(4, 7.5, 1.5, Math.PI / 2, 'Stepped outside into the Moonlit Garden.');
+      else transitionFloor(1, 10.5, 15.8, -Math.PI / 2, 'Stepped back inside Ground Floor.');
+      return;
+    }
+    if (tgt.cell === 16) {
+      // Attic Window (Escape Route C)
+      const has = id => STATE.inventory.some(i => i.id === id);
+      if (has('grappling_hook') && has('ladder') && has('crank')) {
+        triggerEscape('Escape Route C: Attic Window Rappel!', 'You cranked open the attic sash, rigged your ladder & grappling hook, and slid down into the night!');
+      } else {
+        const miss = [];
+        if (!has('grappling_hook')) miss.push('Grappling Hook (Rope + Iron Hook)');
+        if (!has('ladder')) miss.push('Folding Ladder');
+        if (!has('crank')) miss.push('Window Latch Crank');
+        showBanner('Attic Escape Window needs: ' + miss.join(', '));
+      }
+      return;
+    }
+  }
+
+  if (tgt.kind === 'entity') {
+    const e = tgt.ent;
+    if (e.type === 'pickup') {
+      if (addItem(e.item)) {
+        e.collected = true;
+        showBanner(`Picked up ${ITEMS[e.item].name}!`);
+        saveGame();
+      }
+    } else if (e.type === 'clue') {
+      if (!STATE.clues.includes(e.clueId)) STATE.clues.push(e.clueId);
+      Sound.pickup();
+      saveGame();
+      showBanner(`${CLUE_TEXTS[e.clueId].title} saved to your Journal [J]!`);
+    } else if (e.type === 'flashback_clue') {
+      if (!STATE.clues.includes(e.clueId)) STATE.clues.push(e.clueId);
+      openFlashback(e.fbId);
+    } else if (e.type === 'hide') {
+      STATE.player.hiding = e.hideKind;
+      STATE.player.noise = 0;
+      document.getElementById('peek-overlay').className = e.hideKind;
+      document.getElementById('hide-badge').style.display = 'block';
+    } else if (e.type === 'portal') {
+      transitionFloor(e.toFloor, e.toX, e.toY, e.toAngle, `Moved to ${FLOOR_TEMPLATES[e.toFloor].name}.`);
+    } else if (e.type === 'attic_hatch') {
+      if (STATE.atticUnlocked || consumeItemId('attic_key')) {
+        STATE.atticUnlocked = true;
+        transitionFloor(3, 3.5, 3.2, 0, 'Climbed up to the Attic Loot Room!');
+      } else {
+        Sound.lockedRattle();
+        showBanner('Attic Hatch is locked! Solve the Entrance Hall Grandfather Clock for the Attic Hatch Key.');
+      }
+    } else if (e.type === 'dumbwaiter') {
+      openDumbwaiter();
+    } else if (e.type === 'distract') {
+      Sound.alertSting();
+      STATE.player.noise = 80;
+      alertNearestCriminal(STATE, e.floor, e.x, e.y, `the ${e.label.replace(/Toggle |Wind |\(Lure\)/g, '')}`);
+      showBanner('Turned on lure! Nearby thieves will come investigate.');
+    } else if (e.type === 'trophy_loot') {
+      if (!STATE.trophyOpened) {
+        STATE.trophyOpened = true;
+        if (!STATE.clues.includes('car_wiring')) STATE.clues.push('car_wiring');
+        addItem('star_gem');
+        showBanner('Found the Star of Maple Hollow + Bob\'s Car Wiring Note (in Journal)!');
+      } else {
+        showBanner('Trophy Cabinet is empty—you already grabbed the museum evidence!');
+      }
+    } else if (e.type === 'puzzle') {
+      openPuzzle(e.puzzleId);
+    } else if (e.type === 'car_escape') {
+      openPuzzle('wiring');
+    }
+  }
+}
+
+function transitionFloor(fl, x, y, angle, msg) {
+  const f = document.getElementById('fade-flash');
+  f.style.opacity = '1';
+  Sound.doorCreak();
+  setTimeout(() => {
+    STATE.player.floor = fl;
+    STATE.player.x = x; STATE.player.y = y; STATE.player.angle = angle;
+    saveGame();
+    showBanner(msg);
+    f.style.opacity = '0';
+  }, 180);
+}
+
+// ============================================================================
+// 13. CAUGHT, VICTORY, HUD & INPUT LOOP
+// ============================================================================
+function triggerCaught(npc) {
+  window.__GAME_ACTIVE__ = false;
+  if (document.pointerLockElement) document.exitPointerLock();
+  Sound.alertSting();
+
+  if (STATE.day >= STATE.maxDays) {
+    document.getElementById('caught-title').textContent = 'Out of Days!';
+    document.getElementById('caught-desc').textContent = `${npc.name} caught you on Day 5! Time to reset and put those puzzle skills to work from Day 1.`;
+    document.getElementById('caught-note').textContent = 'Click below to start a fresh escape attempt.';
+    document.getElementById('btn-next-day').textContent = 'Start New Mystery';
+    document.getElementById('btn-next-day').onclick = () => {
+      setModal('caught-screen', false);
+      startNewGame();
+    };
+  } else {
+    STATE.day++;
+    // Return up to 2 held items back to floor rooms while keeping solved puzzles & unlocked doors intact
+    if (STATE.inventory.length > 0) {
+      const dropBack = STATE.inventory.pop();
+      STATE.droppedItems.push({ floor: STATE.player.floor, x: STATE.player.x, y: STATE.player.y, id: dropBack.id, noticed: false });
+    }
+    STATE.player.floor = 0; STATE.player.x = 2.5; STATE.player.y = 3.0; STATE.player.angle = 0;
+    STATE.player.hiding = null; STATE.player.noise = 0;
+    STATE.npcs[0].floor = 0; STATE.npcs[0].x = 11.5; STATE.npcs[0].y = 7.5; STATE.npcs[0].mode = 'patrol';
+    STATE.npcs[1].floor = 2; STATE.npcs[1].x = 10.5; STATE.npcs[1].y = 10.5; STATE.npcs[1].mode = 'patrol';
+    saveGame();
+    updateInventoryHUD();
+
+    document.getElementById('caught-title').textContent = `Busted by ${npc.name}!`;
+    document.getElementById('caught-desc').textContent = npc.id === 'bob'
+      ? `"Hey! Nobody sneaks past Big Bob!" You wake back up in the Basement Cell on Day ${STATE.day} of 5.`
+      : `"Nice try, sleuth!" Nandy escorts you back to the Basement Cell on Day ${STATE.day} of 5.`;
+    document.getElementById('caught-note').textContent = 'All puzzles you solved and doors you unlocked stay solved!';
+    document.getElementById('btn-next-day').textContent = `Wake Up — Day ${STATE.day}`;
+    document.getElementById('btn-next-day').onclick = () => {
+      setModal('caught-screen', false);
+      window.__GAME_ACTIVE__ = true;
+    };
+  }
+  setModal('caught-screen', true);
+}
+
+function triggerEscape(routeTitle, summary) {
+  window.__GAME_ACTIVE__ = false;
+  if (document.pointerLockElement) document.exitPointerLock();
+  Sound.puzzleSolved();
+  openFlashback(5, () => {
+    document.getElementById('caught-title').textContent = routeTitle;
+    document.getElementById('caught-desc').textContent = `${summary} You escaped Maple Hollow Manor in ${STATE.day} day(s) and solved ${Object.keys(STATE.solved).length} of 16 logic puzzles!`;
+    document.getElementById('caught-note').textContent = 'Bob and Nandy are behind bars—try another escape route next!';
+    document.getElementById('btn-next-day').textContent = 'Play Again';
+    document.getElementById('btn-next-day').onclick = () => {
+      setModal('caught-screen', false);
+      startNewGame();
+    };
+    setModal('caught-screen', true);
+  });
+}
+
+let bannerTimer = null;
+function showBanner(txt) {
+  const b = document.getElementById('status-banner');
+  b.textContent = txt;
+  b.style.display = 'block';
+  clearTimeout(bannerTimer);
+  bannerTimer = setTimeout(() => { b.style.display = 'none'; }, 3800);
+}
+
+let cueTimer = null;
+function showAudioCue(txt) {
+  const c = document.getElementById('audio-cue');
+  c.textContent = txt;
+  c.style.display = 'block';
+  clearTimeout(cueTimer);
+  cueTimer = setTimeout(() => { c.style.display = 'none'; }, 2000);
+}
+
+function setModal(id, open) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.classList.toggle('open', open);
+  const anyModal = document.querySelectorAll('.overlay-screen.open').length > 0;
+  window.__GAME_ACTIVE__ = !anyModal;
+  if (anyModal && document.pointerLockElement) document.exitPointerLock();
+}
+
+// Input State
+const KEYS = {};
+let draggingLook = false, lastMouseX = 0;
+let joyVec = { x: 0, y: 0 }, touchSlow = false;
+
+function initInputs() {
+  window.addEventListener('keydown', e => {
+    const k = e.key.toLowerCase();
+    KEYS[k] = true;
+    if (e.key === 'Escape') {
+      if (document.getElementById('puzzle-screen').classList.contains('open')) { closePuzzle(); return; }
+      if (document.getElementById('journal-screen').classList.contains('open')) { setModal('journal-screen', false); return; }
+      if (document.getElementById('flashback-screen').classList.contains('open')) { closeFlashback(); return; }
+      if (!document.getElementById('title-screen').classList.contains('open') &&
+          !document.getElementById('caught-screen').classList.contains('open')) {
+        const paused = document.getElementById('pause-screen').classList.contains('open');
+        document.getElementById('pause-summary').textContent = `Day ${STATE.day} of 5 · ${FLOOR_TEMPLATES[STATE.player.floor].name}`;
+        setModal('pause-screen', !paused);
+      }
+      return;
+    }
+    if (!window.__GAME_ACTIVE__) return;
+    if (k === 'e') interact();
+    else if (k === 'q') dropSelectedItem();
+    else if (k === 'c') STATE.player.crouch = !STATE.player.crouch;
+    else if (k === 'h') { Sound.hintChime(); showBanner(getMochiHint(STATE)); }
+    else if (k === 'j') openJournal('map');
+    else if (k === 'm') Sound.setMuted(!Sound.isMuted());
+    else if (k >= '1' && k <= '5') { STATE.selectedSlot = parseInt(k, 10) - 1; updateInventoryHUD(); }
+  });
+  window.addEventListener('keyup', e => { KEYS[e.key.toLowerCase()] = false; });
+
+  // Pointer Lock + Smooth Click-Drag Look Fallback
+  viewCanvas.addEventListener('mousedown', e => {
+    if (!window.__GAME_ACTIVE__) return;
+    Sound.ensure();
+    draggingLook = true;
+    lastMouseX = e.clientX;
+    if (viewCanvas.requestPointerLock && document.pointerLockElement !== viewCanvas) {
+      try { viewCanvas.requestPointerLock(); } catch (err) {}
+    }
+  });
+  window.addEventListener('mouseup', () => { draggingLook = false; });
+  window.addEventListener('mousemove', e => {
+    if (!window.__GAME_ACTIVE__) return;
+    if (document.pointerLockElement === viewCanvas) {
+      STATE.player.angle += e.movementX * 0.0028;
+    } else if (draggingLook) {
+      const dx = e.clientX - lastMouseX;
+      lastMouseX = e.clientX;
+      STATE.player.angle += dx * 0.0045;
+    }
+  });
+
+  // Mobile Touch Controls
+  const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+  if (isTouch) document.getElementById('touch-controls').classList.add('active');
+
+  const joyZone = document.getElementById('joy-zone');
+  const joyKnob = document.getElementById('joy-knob');
+  let joyId = null;
+  joyZone.addEventListener('touchstart', e => { joyId = e.changedTouches[0].identifier; e.preventDefault(); }, { passive: false });
+  joyZone.addEventListener('touchmove', e => {
+    for (const t of e.changedTouches) {
+      if (t.identifier === joyId) {
+        const rect = joyZone.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
+        let dx = (t.clientX - cx) / 42, dy = (t.clientY - cy) / 42;
+        const mag = Math.hypot(dx, dy);
+        if (mag > 1) { dx /= mag; dy /= mag; }
+        joyVec = { x: dx, y: dy };
+        joyKnob.style.transform = `translate(${dx * 34}px, ${dy * 34}px)`;
+      }
+    }
+    e.preventDefault();
+  }, { passive: false });
+  const endJoy = () => { joyId = null; joyVec = { x: 0, y: 0 }; joyKnob.style.transform = ''; };
+  joyZone.addEventListener('touchend', endJoy);
+  joyZone.addEventListener('touchcancel', endJoy);
+
+  const lookPad = document.getElementById('look-pad');
+  let lookLastX = null;
+  lookPad.addEventListener('touchstart', e => { lookLastX = e.changedTouches[0].clientX; });
+  lookPad.addEventListener('touchmove', e => {
+    if (lookLastX !== null && window.__GAME_ACTIVE__) {
+      const nx = e.changedTouches[0].clientX;
+      STATE.player.angle += (nx - lookLastX) * 0.008;
+      lookLastX = nx;
+    }
+  });
+  lookPad.addEventListener('touchend', () => { lookLastX = null; });
+
+  document.getElementById('t-interact').onclick = () => interact();
+  document.getElementById('t-crouch').onclick = () => {
+    STATE.player.crouch = !STATE.player.crouch;
+    document.getElementById('t-crouch').classList.toggle('active', STATE.player.crouch);
+  };
+  document.getElementById('t-slow').onclick = () => {
+    touchSlow = !touchSlow;
+    document.getElementById('t-slow').classList.toggle('active', touchSlow);
+  };
+  document.getElementById('t-drop').onclick = () => dropSelectedItem();
+}
+
+// ============================================================================
+// 14. MAIN LOOP & UI WIRING
+// ============================================================================
+let lastTime = performance.now();
+let stepSoundTimer = 0;
+
+function gameLoop(now) {
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+
+  if (STATE && window.__GAME_ACTIVE__) {
+    const p = STATE.player;
+    // Animate doors
+    STATE.doors[p.floor].forEach(d => {
+      if (d.opening && d.openAmt < 1) d.openAmt = Math.min(1, d.openAmt + dt * 2.5);
+      else if (!d.opening && d.openAmt > 0) d.openAmt = Math.max(0, d.openAmt - dt * 2.5);
+    });
+
+    // Movement
+    let fwd = 0, strafe = 0;
+    if (KEYS['w'] || KEYS['arrowup']) fwd += 1;
+    if (KEYS['s'] || KEYS['arrowdown']) fwd -= 1;
+    if (KEYS['d']) strafe += 1;
+    if (KEYS['a']) strafe -= 1;
+    if (KEYS['arrowleft']) p.angle -= 2.2 * dt;
+    if (KEYS['arrowright']) p.angle += 2.2 * dt;
+    fwd -= joyVec.y;
+    strafe += joyVec.x;
+
+    p.moving = false;
+    const sneaking = !!KEYS['shift'] || touchSlow || p.crouch;
+    if (!p.hiding && (Math.abs(fwd) > 0.05 || Math.abs(strafe) > 0.05)) {
+      const mag = Math.hypot(fwd, strafe);
+      if (mag > 1) { fwd /= mag; strafe /= mag; }
+      const speed = p.crouch ? 1.8 : (sneaking ? 2.1 : 3.35);
+      const vx = (Math.cos(p.angle) * fwd - Math.sin(p.angle) * strafe) * speed * dt;
+      const vy = (Math.sin(p.angle) * fwd + Math.cos(p.angle) * strafe) * speed * dt;
+      const margin = 0.24;
+      if (isTileWalkable(STATE, p.floor, Math.floor(p.x + vx + Math.sign(vx) * margin), Math.floor(p.y), false)) p.x += vx;
+      if (isTileWalkable(STATE, p.floor, Math.floor(p.x), Math.floor(p.y + vy + Math.sign(vy) * margin), false)) p.y += vy;
+      p.moving = true;
+
+      stepSoundTimer -= dt;
+      if (stepSoundTimer <= 0) {
+        stepSoundTimer = sneaking ? 0.48 : 0.34;
+        Sound.footstep(sneaking ? 0.15 : 0.65);
+        p.noise = Math.min(100, p.noise + (sneaking ? 3 : 16));
+      }
+    }
+
+    // Decay noise & trigger investigation if loud
+    p.noise = Math.max(0, p.noise - dt * 26);
+    if (p.noise >= 70) {
+      alertNearestCriminal(STATE, p.floor, p.x, p.y, 'loud footsteps');
+    }
+
+    updateNPCs(STATE, dt, now);
+
+    // Update HUD
+    document.getElementById('hud-day').textContent = `Day ${STATE.day} / ${STATE.maxDays}`;
+    document.getElementById('hud-floor').textContent = FLOOR_TEMPLATES[p.floor].name;
+    const nFill = document.getElementById('noise-fill');
+    const nLbl = document.getElementById('noise-label');
+    nFill.style.width = Math.round(p.noise) + '%';
+    if (p.noise < 25) { nFill.style.background = '#48b884'; nLbl.textContent = 'Quiet'; }
+    else if (p.noise < 60) { nFill.style.background = '#e5a93c'; nLbl.textContent = 'Audible'; }
+    else { nFill.style.background = '#e04f3e'; nLbl.textContent = 'Loud!'; }
+
+    const safe = inSafeZone(STATE);
+    document.getElementById('safe-tint').classList.toggle('active', !!safe);
+
+    const tgt = getFacingTarget();
+    const pr = document.getElementById('interact-prompt');
+    if (p.hiding) {
+      pr.style.display = 'none';
+    } else if (tgt) {
+      pr.style.display = 'block';
+      if (tgt.kind === 'entity') pr.textContent = `[E] ${tgt.ent.label}`;
+      else if (tgt.kind === 'dropped') pr.textContent = `[E] Pick up ${ITEMS[tgt.di.id].name}`;
+      else if (tgt.kind === 'door') pr.textContent = `[E] ${tgt.door.locked ? 'Unlock' : tgt.door.openAmt > 0.5 ? 'Close' : 'Open'} ${tgt.door.label}`;
+      else if (tgt.kind === 'special_wall') {
+        pr.textContent = tgt.cell === 11 ? '[E] Front Exit Door (3-Part Key)' : tgt.cell === 16 ? '[E] Attic Escape Window' : '[E] Garden / Manor Door';
+      }
+    } else if (safe) {
+      pr.style.display = 'block';
+      pr.textContent = safe;
+    } else {
+      pr.style.display = 'none';
+    }
+
+    renderScene(STATE, now);
+  } else if (STATE) {
+    renderScene(STATE, now);
+  }
+
+  requestAnimationFrame(gameLoop);
+}
+
+async function downloadSelfContainedHTML() {
+  let html = '';
+  if (location.protocol.startsWith('http')) {
+    try {
+      const res = await fetch(location.pathname);
+      if (res.ok) html = await res.text();
+    } catch (e) {}
+  }
+  if (!html) {
+    const clone = document.documentElement.cloneNode(true);
+    clone.querySelector('#hud')?.style.removeProperty('display');
+    clone.querySelector('#title-screen')?.classList.add('open');
+    clone.querySelector('#pause-screen')?.classList.remove('open');
+    clone.querySelector('#puzzle-screen')?.classList.remove('open');
+    clone.querySelector('#journal-screen')?.classList.remove('open');
+    clone.querySelector('#flashback-screen')?.classList.remove('open');
+    clone.querySelector('#caught-screen')?.classList.remove('open');
+    html = '<!DOCTYPE html>\n' + clone.outerHTML;
+  }
+  const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'maple-hollow-manor.html';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+function buildSingleFileZipBlob(filename, contentStr) {
+  const data = new TextEncoder().encode(contentStr);
+  const nameBytes = new TextEncoder().encode(filename);
+  // CRC32 table
+  let crc = 0xffffffff;
+  for (let i = 0; i < data.length; i++) {
+    crc ^= data[i];
+    for (let j = 0; j < 8; j++) crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1));
+  }
+  crc = (crc ^ 0xffffffff) >>> 0;
+
+  const lfh = new Uint8Array(30 + nameBytes.length);
+  const lv = new DataView(lfh.buffer);
+  lv.setUint32(0, 0x04034b50, true);
+  lv.setUint16(4, 20, true);
+  lv.setUint16(8, 0, true);
+  lv.setUint32(14, crc, true);
+  lv.setUint32(18, data.length, true);
+  lv.setUint32(22, data.length, true);
+  lv.setUint16(26, nameBytes.length, true);
+  lfh.set(nameBytes, 30);
+
+  const cdh = new Uint8Array(46 + nameBytes.length);
+  const cv = new DataView(cdh.buffer);
+  cv.setUint32(0, 0x02014b50, true);
+  cv.setUint16(4, 20, true);
+  cv.setUint16(6, 20, true);
+  cv.setUint16(10, 0, true);
+  cv.setUint32(16, crc, true);
+  cv.setUint32(20, data.length, true);
+  cv.setUint32(24, data.length, true);
+  cv.setUint16(28, nameBytes.length, true);
+  cv.setUint32(42, 0, true);
+  cdh.set(nameBytes, 46);
+
+  const eocd = new Uint8Array(22);
+  const ev = new DataView(eocd.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(8, 1, true);
+  ev.setUint16(10, 1, true);
+  ev.setUint32(12, cdh.length, true);
+  ev.setUint32(16, lfh.length + data.length, true);
+
+  return new Blob([lfh, data, cdh, eocd], { type: 'application/zip' });
+}
+
+async function downloadSourceZip() {
+  if (location.protocol.startsWith('http')) {
+    try {
+      const res = await fetch('/maple-hollow-manor.zip');
+      if (res.ok) {
+        const blob = await res.blob();
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'maple-hollow-manor.zip';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+        return;
+      }
+    } catch (e) {}
+  }
+  const clone = document.documentElement.cloneNode(true);
+  clone.querySelector('#hud')?.style.removeProperty('display');
+  clone.querySelector('#title-screen')?.classList.add('open');
+  ['#pause-screen','#puzzle-screen','#journal-screen','#flashback-screen','#caught-screen'].forEach(s => clone.querySelector(s)?.classList.remove('open'));
+  const html = '<!DOCTYPE html>\n' + clone.outerHTML;
+  const blob = buildSingleFileZipBlob('maple-hollow-manor.html', html);
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'maple-hollow-manor.zip';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+function startNewGame() {
+  STATE = createInitialState();
+  saveGame();
+  beginPlay('Day 1 of 5: Escape Maple Hollow Manor! Grab the Rusty Cell Key on the shelf.');
+}
+
+function beginPlay(introMsg) {
+  Sound.ensure();
+  Sound.startMusic();
+  setModal('title-screen', false);
+  setModal('pause-screen', false);
+  document.getElementById('hud').style.display = 'block';
+  updateInventoryHUD();
+  window.__GAME_ACTIVE__ = true;
+  if (introMsg) showBanner(introMsg);
+}
+
+// Boot
+buildAllTextures();
+drawTitleArtwork();
+initInputs();
+
+const existingSave = loadGame();
+if (existingSave) {
+  const cBtn = document.getElementById('btn-continue');
+  cBtn.style.display = 'inline-block';
+  cBtn.textContent = `Continue (Day ${existingSave.day})`;
+  cBtn.onclick = () => {
+    STATE = existingSave;
+    beginPlay(`Welcome back! Day ${STATE.day} in ${FLOOR_TEMPLATES[STATE.player.floor].name}.`);
+  };
+}
+
+document.getElementById('btn-new-game').onclick = startNewGame;
+document.getElementById('btn-download-html').onclick = downloadSelfContainedHTML;
+document.getElementById('btn-download-pause').onclick = downloadSelfContainedHTML;
+document.getElementById('btn-download-zip').onclick = downloadSourceZip;
+document.getElementById('btn-download-zip-pause').onclick = downloadSourceZip;
+document.getElementById('btn-resume').onclick = () => setModal('pause-screen', false);
+document.getElementById('btn-pause').onclick = () => {
+  document.getElementById('pause-summary').textContent = `Day ${STATE.day} of 5 · ${FLOOR_TEMPLATES[STATE.player.floor].name}`;
+  setModal('pause-screen', true);
+};
+document.getElementById('btn-toggle-touch').onclick = () => document.getElementById('touch-controls').classList.toggle('active');
+document.getElementById('btn-open-journal-pause').onclick = () => { setModal('pause-screen', false); openJournal('map'); };
+document.getElementById('btn-restart-pause').onclick = () => {
+  localStorage.removeItem(SAVE_KEY);
+  startNewGame();
+};
+document.getElementById('btn-hint').onclick = () => { Sound.hintChime(); showBanner(getMochiHint(STATE)); };
+document.getElementById('btn-journal').onclick = () => openJournal('map');
+document.getElementById('btn-journal-close').onclick = () => setModal('journal-screen', false);
+document.getElementById('btn-mute').onclick = () => Sound.setMuted(!Sound.isMuted());
+document.getElementById('btn-combine').onclick = tryCombine;
+document.getElementById('btn-drop').onclick = dropSelectedItem;
+document.getElementById('btn-puzzle-close').onclick = closePuzzle;
+document.getElementById('btn-fb-next').onclick = () => { fbStep++; renderFBStep(); };
+document.getElementById('btn-fb-done').onclick = closeFlashback;
+document.getElementById('btn-fb-close').onclick = closeFlashback;
+
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.onclick = () => {
+    journalTab = btn.dataset.tab;
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b === btn));
+    renderJournal();
+  };
+});
+
+STATE = existingSave || createInitialState();
+renderScene(STATE, performance.now());
+requestAnimationFrame(gameLoop);
+})();
+</script>
+</body>
+</html>
